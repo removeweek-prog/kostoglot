@@ -673,8 +673,22 @@ for(let i=0;i<8;i++){const b=mesh(SEG.bone[i%3],M.bone,null,1.62+rf(-.2,.2),.02,
 // бочка, ящики
 {const b=mesh(cyl(.36,.36,.95,16),mat(0x7a4238,{map:tMetal}),null,-3.05,-1.1,.9);for(const y of[-.3,.05,.4]){const r=mesh(new T.TorusGeometry(.365,.02,5,18),M.dark,b,0,y,0);r.rotation.x=PI2}}
 for(const[x,y,z,s,r]of[[3,-1.2,.5,.7,.3],[3.05,-.6,.45,.5,-.2]]){const c=mesh(box(s,s*.8,s),M.wood,null,x,y,z);c.rotation.y=r;for(const k of[-1,1])mesh(box(s*1.04,.07,s*1.04),M.dark,c,0,k*s*.33,0)}
-// глаза в темноте
-const lurk=[];for(let i=0;i<5;i++){const g=new T.Group(),m=new T.MeshBasicMaterial({color:0xd8a890,fog:false,transparent:true,opacity:0});for(const s of[-1,1])mesh(new T.SphereGeometry(.018,5,4),m,g,s*.06,0,0,false);g.position.set([-1.9,1.75,-1.15,1.2,.1][i],[1.3,1.15,2.15,.75,2.3][i],-3.9);g.m=m;g.t=rf(4,20);scene.add(g);lurk.push(g)}
+// глаза в темноте: смотрят из черноты, моргают, прячутся от выстрела; чем тебе хуже, тем их больше
+const lurkT=[0,1].map(k=>canvasTex(64,64,(x,w)=>{x.clearRect(0,0,w,w);x.save();x.beginPath();x.moveTo(2,34);x.quadraticCurveTo(30,k?6:2,62,k?26:32);x.quadraticCurveTo(34,k?52:62,2,34);x.clip();const g=x.createRadialGradient(32,31,2,32,31,30);g.addColorStop(0,'#fff');g.addColorStop(.45,'#d8d8d8');g.addColorStop(1,'#4a4a4a');x.fillStyle=g;x.fillRect(0,0,w,w);x.fillStyle='#000';x.beginPath();x.ellipse(33,31,k?3.2:6.5,k?21:7,0,0,7);x.fill();x.restore()})),
+  lurkG=canvasTex(64,64,(x,w)=>{x.clearRect(0,0,w,w);const g=x.createRadialGradient(32,32,1,32,32,32);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(.35,'rgba(255,255,255,.16)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,w,w)}),lurkP=new T.PlaneGeometry(1,1);
+// место x,y,z; размер глаза; расстояние между; цвет; зрачок
+const lurk=[[-1.5,.62,-3.8,.12,.105,0xff5a1c,1],[1.1,.76,-3.7,.15,.13,0xffb030,1],[-2.3,.72,-3.9,.1,.085,0xff2a14,0],[2.35,1.2,-4.1,.14,.125,0xff4a18,1],[.86,1.42,-4.2,.1,.09,0xffc860,0],[-.74,.44,-3.6,.08,.07,0xff2a14,0],[-1.95,1.42,-4.4,.13,.115,0xffa038,1],[1.75,.38,-3.6,.09,.075,0xff3a16,0],[-2.95,1.3,-4.3,.11,.1,0xffb848,0],[2.9,.62,-3.9,.12,.1,0xff2a14,1],[-1.08,1.05,-4.5,.3,.27,0xff3010,1]].map(([x,y,z,s,d,c,k],i)=>{
+  const g=new T.Group(),mk=(map,q)=>new T.MeshBasicMaterial({map,color:c,fog:false,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:q}),m=mk(lurkT[k],1),h=mk(lurkG,1);g.ey=[];
+  for(const e of[-1,1]){const p=new T.Group();p.position.x=e*d;p.rotation.z=e*(k?.3:.1);p.scale.x=e;g.add(p);const a=mesh(lurkP,m,p,0,0,0,false);a.receiveShadow=false;a.scale.set(s,s,1);const b=mesh(lurkP,h,p,0,0,-.01,false);b.receiveShadow=false;b.scale.setScalar(s*3.4);g.ey.push(a)}
+  g.position.set(x,y,z);g.p0=V(x,y,z);g.c=new T.Color(c);g.m=m;g.h=h;g.s=s;g.big=i===10;g.o=0;g.on=false;g.t=g.big?rf(22,40):rf(.5,5);g.bl=rf(2,6);g.q=rf(0,9);g.visible=false;scene.add(g);return g});
+function lurkTick(t,dt){const R=G&&mode!=='start'&&!mnK?(G.bj?clamp(G.bj.pos/4):G.p?clamp(1-G.p.hp/G.p.max):0):.25,most=3+Math.round(R*5),scare=fx.shake>.55,boss=lurk[10].on;let n=0;for(const g of lurk)if(g.on&&!g.big)n++;
+  for(const g of lurk){g.t-=dt;
+    if((scare||boss&&!g.big)&&g.on){g.on=false;g.t=rf(2.5,9)}
+    else if(g.t<0){if(g.on){g.on=false;g.t=g.big?rf(35,70):rf(3,12);if(!g.big)n--}else if(g.big||n<most&&!boss){g.on=true;g.t=g.big?rf(5,8):rf(7,20);g.bl=rf(1.5,5);if(!g.big)n++}else g.t=rf(1,4)}
+    g.o+=((g.on?1:0)-g.o)*Math.min(1,dt*(scare?20:g.big?1.1:3));g.visible=g.o>.02;if(!g.visible)continue;
+    g.bl-=dt;if(g.bl<-.16)g.bl=Math.random()<.25?.12:rf(2,g.big?4:7);const b=g.bl<0?Math.abs(g.bl+.08)/.08:1,l=clamp(g.o*1.3)*mix(.06,1,clamp(b));
+    for(const a of g.ey)a.scale.y=g.s*Math.max(.03,l);const w=g.o*(calm?1:.88+.12*Math.sin(t*2.3+g.q));g.m.color.copy(g.c).multiplyScalar(1.9*w*mix(.3,1,l));g.h.opacity=.75*w*l;
+    if(!calm)g.position.set(g.p0.x+Math.sin(t*.31+g.q)*.045,g.p0.y+Math.sin(t*.47+g.q*2)*.025,g.p0.z);g.rotation.z=calm?0:Math.sin(t*.23+g.q)*.1}}
 // пыль в луче
 const dustG=new T.BufferGeometry(),dustP=new Float32Array(150*3);for(let i=0;i<150;i++){dustP[i*3]=rf(-1.9,1.9);dustP[i*3+1]=rf(.1,2.6);dustP[i*3+2]=rf(-2,2)}dustG.setAttribute('position',new T.BufferAttribute(dustP,3));let rayC;scene.add(new T.Points(dustG,new T.PointsMaterial({color:0xcaa890,size:.011,transparent:true,opacity:.5,depthWrite:false})));
 {const c=mesh(new T.CylinderGeometry(.18,1.9,3.6,28,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,vertexShader:'varying float h;varying vec3 n,p;void main(){h=uv.y;vec4 q=modelViewMatrix*vec4(position,1.);p=normalize(q.xyz);n=normalMatrix*normal;gl_Position=projectionMatrix*q;}',fragmentShader:'varying float h;varying vec3 n,p;void main(){float f=pow(abs(dot(normalize(n),p)),2.2);gl_FragColor=vec4(vec3(1.,.8,.68)*f*h*h*.17,1.);}'}),null,.17,1.95,.1,false);c.receiveShadow=false;rayC=c}
@@ -688,7 +702,7 @@ function roomUpdate(t,dt){voiceTick(t);
   if((t*20|0)%2===0)tvDraw(calm?0:t);tvL.intensity=.4+(calm?0:Math.random()*.25);const m=calm?0:1;
   flames.forEach((s,i)=>{const n=vn(t*9,i*7,1);s.scale.set(.07+n*.012*m,.115+n*.04*m,1)});candL.intensity=.55+vn(t*8,1,5)*.4*m;
   hooks.forEach(g=>{g.rotation.z=Math.sin(t*.9+g.ph)*.035*m+fx.shake*.05;g.rotation.x=Math.cos(t*.7+g.ph)*.025*m});jars.forEach((c,i)=>{c.position.y=(i===1?0:-.07)+Math.sin(t*.8+i*2)*.02*m;c.rotation.z=t*.2*m+i});
-  for(const g of lurk){g.t-=dt;g.m.opacity=g.t<0&&g.t>-3.2&&!(g.t<-1.5&&g.t>-1.62)?.75:0;if(g.t<-3.2)g.t=rf(9,30)}
+  lurkTick(t,dt);
   if(m){for(let i=0;i<150;i++){dustP[i*3]+=Math.sin(t*.3+i)*.0006;dustP[i*3+1]-=dt*.02;if(dustP[i*3+1]<.05)dustP[i*3+1]=2.5}dustG.attributes.position.needsUpdate=true}
 }
 const stB=scene.children.length;
@@ -2153,7 +2167,7 @@ $('set').addEventListener('change',e=>{const k=e.target.id.slice(2);if(k==='vox'
 $('s_bk').onclick=()=>{audio();setClose()};$('setb').onclick=()=>{audio();setOpen()};$('snd').onclick=()=>{audio();setOpen()};
 $('s_fs').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{})};document.addEventListener('fullscreenchange',setFill);
 
-/* ---------- Облик: отражения в металле, фактура кости, мокрая кровь, задняя стена с вентилятором, холодный контровой свет ---------- */
+/* ---------- Облик: отражения в металле, фактура кости, мокрая кровь, холодный контровой свет ---------- */
 // отражения: ржавчина и грязь их гасят, голый металл ловит лампы
 const shiny=[];for(const[m,k]of[[M.metal,.42],[M.gunm,.36],[M.dark,.2],[M.brass,.5],[mRust,.2],[mYel,.22],[mRedP,.24],[mBeam,.16],[mDisc,.5],[mRod,.75],[mRim,.1],[mLea,.12],[mSur,.14]]){m.envMap=tEqui;m.combine=T.AddOperation;m.reflectivity=k;if(m.map)m.specularMap=m.map;shiny.push([m,k])}
 // кость: волокна, поры, волосяные трещины, местами жирный блеск
@@ -2175,30 +2189,15 @@ top.material.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#inc
   .replace('#include <lights_phong_fragment>','#include <lights_phong_fragment>\nmaterial.specularShininess=mix(material.specularShininess,64.,wetB);')};
 
 const stC=scene.children.length;
-// задняя стена: битый кафель в потёках, трубы, вытяжка со светом за лопастями
-const tTile=canvasTex(1024,512,(x,w,h)=>{x.fillStyle='#0c0b0b';x.fillRect(0,0,w,h);for(let j=0;j<16;j++)for(let i=0;i<32;i++){if(Math.random()<.055)continue;const v=rnd(26);x.fillStyle=`rgb(${92+v},${98+v},${92+v})`;x.fillRect(i*32+1.5,j*32+1.5,29,29);if(Math.random()<.12){x.strokeStyle='#0a0909';x.lineWidth=1.2;x.beginPath();x.moveTo(i*32+rnd(30),j*32);x.lineTo(i*32+rnd(30),j*32+rnd(18)+6);x.lineTo(i*32+rnd(30),j*32+31);x.stroke()}}
-  paint(x,w,h,(i,j,r,g,b)=>{const n=fbm(i*.012,j*.02,4,5),k=fbm(i*.05,j*.012,9,3),q=step(.5,.66,n),f=(.3+n*.75)*(k<.42?.62:1)*mix(1.05,.55,j/h);return[mix(r,86,q)*f,mix(g,48,q)*f,mix(b,30,q)*f]});
-  for(let i=0;i<60;i++){const a=rnd(w),b=rnd(h*.6),l=rf(50,300),g=x.createLinearGradient(0,b,0,b+l);g.addColorStop(0,`rgba(${Math.random()<.4?'60,8,8':'34,18,12'},.75)`);g.addColorStop(1,'rgba(20,8,8,0)');x.fillStyle=g;x.fillRect(a,b,rf(1,7),l)}});
-{const BZ=-4.3,w=mesh(new T.PlaneGeometry(9,4.5),mat(0xffffff,{map:tTile,bumpMap:tTile,bumpScale:.02,flatShading:false,shininess:30,specular:0x35403f}),null,0,1.25,BZ,false);
-  for(const[y,r,m]of[[2.75,.075,mRust],[2.55,.045,mRedP],[.12,.06,mRust]]){const p=mesh(cyl(r,r,8.6,12),m,null,0,y,BZ+.16,false);p.rotation.z=PI2;for(let i=-3;i<=3;i++){const f=mesh(cyl(r*1.45,r*1.45,.05,12),M.dark,null,i*1.25+.3,y,BZ+.16,false);f.rotation.z=PI2}}
-  for(const x of[-2.5,2.35])mesh(cyl(.055,.055,3.6,10),mRust,null,x,1.2,BZ+.2,false);}
-const fan=new T.Group(),fanB=new T.Group();fan.position.set(0,1.2,-4.22);scene.add(fan);
-{const R=1.02,gl=new T.MeshBasicMaterial({map:canvasTex(256,256,(x,w)=>{const g=x.createRadialGradient(w/2,w/2,8,w/2,w/2,w/2);g.addColorStop(0,'#9cc4ca');g.addColorStop(.45,'#5d8a93');g.addColorStop(1,'#1c343a');x.fillStyle=g;x.fillRect(0,0,w,w);paint(x,w,w,dirty(.02,7,.9))}),fog:false});fan.gl=gl;
-  mesh(new T.CircleGeometry(R,40),gl,fan,0,0,.01,false);const k=new T.LatheGeometry([[R,.0],[R+.02,.2],[R+.09,.22],[R+.12,.16],[R+.12,0]].map(a=>new T.Vector2(...a)),44),r=mesh(k,mRust,fan,0,0,0,false);r.rotation.x=PI2;
-  for(let i=0;i<10;i++){const a=i*.6283;mesh(cyl(.018,.018,.03,6),M.metal,fan,Math.cos(a)*(R+.07),Math.sin(a)*(R+.07),.22,false).rotation.x=PI2}
-  fanB.position.z=.08;fan.add(fanB);const s=new T.Shape();s.moveTo(-.05,.08);s.quadraticCurveTo(-.3,.55,-.2,R*.94);s.quadraticCurveTo(.06,R*1.0,.3,R*.88);s.quadraticCurveTo(.2,.5,.07,.08);const g=new T.ShapeGeometry(s,8),mB=new T.MeshBasicMaterial({color:0x040405,side:T.DoubleSide,fog:false});for(let i=0;i<5;i++){const b=mesh(g,mB,fanB,0,0,0,false);b.rotation.z=i*1.2566}
-  const hub=mesh(cyl(.15,.17,.12,16),mRust,fanB,0,0,.03,false);hub.rotation.x=PI2;for(const q of[.32,.62,.92])mesh(new T.TorusGeometry(R*q,.008,5,40),M.dark,fan,0,0,.19,false);for(let i=0;i<4;i++){const b=mesh(box(R*2,.02,.014),M.dark,fan,0,0,.185,false);b.rotation.z=i*Math.PI/4+.2}}
-const backL=new T.PointLight(0x6f9aa6,1.1,3.6,1.2);backL.position.set(0,1.9,-3.35);scene.add(backL);
 // прожекторы сзади: холодный край по черепу, рукам и сукну
 const RIM=[-1,1].map(s=>{const l=new T.SpotLight(0x86b4c4,.8,6.5,.62,.8,1);l.position.set(s*1.75,2.05,-3.05);l.target.position.set(-s*.15,.25,-.7);scene.add(l,l.target);return l});
-lamps.push([backL,1.5,.6],[RIM[0],1.25,.6],[RIM[1],1.05,.75]);
+lamps.push([RIM[0],1.05,.6],[RIM[1],.9,.75]);
 // лучи: дым в них медленно ползёт
 const rayU={t:{value:0}},rayM=(c,k)=>new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{t:rayU.t,k:{value:k},c:{value:new T.Color(c)}},vertexShader:'varying float h;varying vec3 n,p,o;void main(){h=uv.y;vec4 w=modelMatrix*vec4(position,1.);o=w.xyz;vec4 q=viewMatrix*w;p=normalize(q.xyz);n=normalMatrix*normal;gl_Position=projectionMatrix*q;}',
   fragmentShader:'varying float h;varying vec3 n,p,o;uniform float t,k;uniform vec3 c;'+NOISE.split('\nvec3 pertN')[0]+'void main(){float f=pow(abs(dot(normalize(n),p)),2.4),s=nz(o*1.5+vec3(t*.06,-t*.11,t*.04))*.6+nz(o*3.7+vec3(-t*.1,-t*.16,0.))*.4;gl_FragColor=vec4(c*f*h*h*k*(.35+smoothstep(.2,.8,s)*1.3),1.);}'});
 const rays=[];rayC.material=rayM(0xffcca8,.34);rays.push([rayC.material,.34,spot]);
-const lensM=new T.MeshBasicMaterial({color:0xb8dbe4,fog:false});for(const b of stageB){const L=2.7,m=rayM(0x7fb2c2,.42),c=mesh(new T.CylinderGeometry(.16,.85,L,26,1,true),m,b,0,0,.16+L/2,false);c.rotation.x=-PI2;c.receiveShadow=false;rays.push([m,.42,RIM[0]]);b.lens.material=lensM}
-function lookTick(t,buzz){lensM.color.setHex(0xb8dbe4).multiplyScalar(mix(Math.max(.12,buzz),.5,gloom));rayU.t.value=calm?0:t;fanB.rotation.z=calm?.4:-t*.85;const lv=mix(buzz,.3,gloom);for(const[m,k]of shiny)m.reflectivity=k*mix(.25,1,lv);for(const[m,k]of rays)m.uniforms.k.value=k*mix(buzz,.35,gloom);
-  const w=calm?1:.86+.14*Math.sin(t*.85*5);fan.gl.color.setScalar(w*mix(.95,.5,gloom));backL.intensity*=w}
+const lensM=new T.MeshBasicMaterial({color:0xb8dbe4,fog:false});for(const b of stageB){const L=2.7,m=rayM(0x7fb2c2,.2),c=mesh(new T.CylinderGeometry(.16,.85,L,26,1,true),m,b,0,0,.16+L/2,false);c.rotation.x=-PI2;c.receiveShadow=false;rays.push([m,.2,RIM[0]]);b.lens.material=lensM}
+function lookTick(t,buzz){lensM.color.setHex(0xb8dbe4).multiplyScalar(mix(Math.max(.05,buzz*.34),.2,gloom));rayU.t.value=calm?0:t;const lv=mix(buzz,.3,gloom);for(const[m,k]of shiny)m.reflectivity=k*mix(.25,1,lv);for(const[m,k]of rays)m.uniforms.k.value=k*mix(buzz,.35,gloom);}
 
 /* ---------- Склейка неподвижных деталей: рисуются одним куском на материал, иначе видеокарта ждёт процессор ---------- */
 function bake(roots,rigid,skip){ // rigid(o): деталь движется целиком, склеиваем внутри неё
@@ -2217,7 +2216,7 @@ function bake(roots,rigid,skip){ // rigid(o): деталь движется це
   // пустую деталь убираем, а если на ней что-то висит, оставляем узлом без сетки
   for(const o of kill){if(o.children.length)o.layers.mask=0,o.castShadow=false;else if(o.parent)o.parent.remove(o)}
   return[n0,n1]}
-{const mv=new Set([...hooks,dev,hornS,fanB,...woofs.map(w=>w.c),...needles]),sk=new Set([top,...jars,...lurk]);
+{const mv=new Set([...hooks,dev,hornS,...woofs.map(w=>w.c),...needles]),sk=new Set([top,...jars,...lurk]);
   bake([...scene.children.slice(stA,stB),...scene.children.slice(stC)],o=>mv.has(o),sk);
   const sk2=new Set();for(const w of saws){for(const c of[...w.tro.wh,w.tro.gr,w.tro.g2,w.tro.g3,w.lamp])sk2.add(c)}
   const rv=rig.visible;rig.visible=true;bake([rig],o=>o.type==='Group',sk2);rig.visible=rv}
