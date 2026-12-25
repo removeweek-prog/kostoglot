@@ -972,14 +972,17 @@ async function foeShow(c,h){
 async function burnCard(c,w){
   const mine=w==='p',h=mine?none:(c.position.x<0?HL:HR);c.from=null;const lv=!mine&&NET&&!JF;let to,v;
   if(lv){v=await foeShow(c,h);to=v.position.clone()}else{if(mine)fx.near=1;else await takeCard(h,c,400);play('cardup',{v:.6});
-  const a=c.position.clone(),r=c.rotation.clone(),d=cam.position.clone().sub(tmp.copy(cl)).normalize();
-  to=mine?cam.position.clone().addScaledVector(d,-1.25).add(V(.02,-.08,0)):V(c.position.x*.2,.72,-1.28);const tilt=mine?PI2-Math.asin(d.y):1.12;
-  await tween(mine?330:560,t=>{const e=ezio(t);c.position.lerpVectors(a,to,e);c.position.y+=Math.sin(t*Math.PI)*(mine?.02:.1);c.rotation.set(mix(r.x,tilt,e),mix(r.y,0,e)+Math.sin(t*Math.PI)*(mine?.12:.3),Math.sin(t*Math.PI)*-.12)});
-  const hold=mine?300:900;await tween(hold,t=>{c.rotation.z=Math.sin(t*5)*.018;c.position.y=to.y+Math.sin(t*4)*.006})}
-  play('burn',{v:.55});const m=c.material[2].clone();m.alphaMap=tBurn;m.alphaTest=.01;const e=new T.MeshBasicMaterial({visible:false});c.material=[e,e,m,e,e,e];
-  puff(to,V(0,.6,.1),4,{c:0x9a7a68,s:.12,g:.5,life:1.4,o:.6});h.go(h.src,HP.open,120,0);if(lv)h.wlim=1.25;
-  unstain(c);await tween(470,t=>{m.alphaTest=.01+t*.99;m.color.setRGB(1+t,1-t*.5,1-t*.8)});if(lv){h.load=null;scene.remove(v)}scene.remove(c);m.dispose();fx.near=0;
-  goHome(h,460);
+  const s=c.position.x<0?-1:1;let a=c.position.clone(),r=c.rotation.clone();
+  if(!mine){ // подносит карту вперёд и подбрасывает её: рука уходит, карта разворачивается лицом к тебе
+    const md=V(s*.4,.42,-1.22);await tween(400,t=>{const e=ezio(t);c.position.lerpVectors(a,md,e);c.position.y+=Math.sin(t*Math.PI)*.06;c.rotation.set(mix(r.x,.5,e),mix(r.y,s*.15,e),0)});
+    h.go(h.src,HP.open,90,.03);play('card7',{v:.4,r:.8});a=c.position.clone();r=c.rotation.clone();setTimeout(()=>goHome(h,520),60)}
+  const d=cam.position.clone().sub(mine?tmp.copy(cl):tmp.set(s*.13,.8,-.72)).normalize();
+  to=mine?cam.position.clone().addScaledVector(d,-1.25).add(V(.02,-.08,0)):V(s*.13,.8,-.72);const tilt=PI2-Math.asin(d.y);
+  await tween(mine?330:560,t=>{const e=mine?ezio(t):1-Math.pow(1-t,2.4);c.position.lerpVectors(a,to,e);c.position.y+=Math.sin(t*Math.PI)*(mine?.02:.12);c.rotation.set(mix(r.x,tilt,e),mix(r.y,0,e)+Math.sin(t*Math.PI)*(mine?.12:s*-.5),Math.sin(t*Math.PI)*(mine?-.12:s*.2))});
+  const hold=mine?240:620;await tween(hold,t=>{c.rotation.z=Math.sin(t*5)*.018;c.position.y=to.y+Math.sin(t*4)*.006})}
+  // рука отпускает, карта повисает в воздухе и горит
+  const f=ignite(c,{ms:mine?1250:1350,rise:mine?.06:.12});if(lv){h.go(h.src,HP.open,120,0);h.wlim=1.25}await f;if(lv){h.load=null;scene.remove(v)}if(c.parent)c.parent.remove(c);fx.near=0;
+  if(lv)goHome(h,460);
 }
 
 /* ---------- Цепи, щиты, пила ---------- */
@@ -1132,7 +1135,7 @@ function frame(now){
   breathe(now);
   if(fx.hb>0&&t>hbNext){hbNext=t+mix(1.15,.72,fx.hb);play('heart',{v:.35+.6*fx.hb,wet:0});setTimeout(()=>{fx.pulse=Math.max(fx.pulse,.55*fx.hb)},250)}
   physUpdate(dt*fx.ts);sparkUpdate(dt);bloodUpdate(dt*fx.ts);bloodTick(dt);for(const q of puffs)if(q.visible){q.life-=dt*fx.ts;if(q.life<=0){q.visible=false;continue}const u=1-q.life/q.max;q.v.multiplyScalar(1-dt*2.4*fx.ts);q.position.addScaledVector(q.v,dt*fx.ts);q.position.y+=dt*.05;q.scale.setScalar(q.s*(1+u*q.gr*3));q.material.opacity=q.o*(1-u)*Math.min(1,u*14)}
-  headUpdate(t,dt*(fx.ts<1?.5:1),m);if(NET&&foe.made)foeUpdate(t,dt*(fx.ts<1?.6:1),m);roomUpdate(t,dt);if(rig.visible)sawTick(t,dt*fx.ts);else if(bladeGain)bladeGain.value*=.9;
+  headUpdate(t,dt*(fx.ts<1?.5:1),m);if(NET&&foe.made)foeUpdate(t,dt*(fx.ts<1?.6:1),m);roomUpdate(t,dt);fireTick(t,dt*fx.ts,now);if(rig.visible)sawTick(t,dt*fx.ts);else if(bladeGain)bladeGain.value*=.9;
   menuTick(t,dt);const c=JF&&(GM!=='bj'||JCAM[shot])?jcam(shot):CAMS()[shot],k=1-Math.exp(-rdt*camK);cp.lerp(tmp.set(c[0],c[1],c[2]),k);cl.lerp(tmp.set(c[3],c[4],c[5]),k);
   for(let n=0;n<4;n++){const h=dt/4;for(const[a,s,d]of[['x',90,10],['y',80,9],['z',70,9],['p',80,9],['r',60,8]]){cs['v'+a]+=(-s*cs[a]-d*cs['v'+a])*h;cs[a]+=cs['v'+a]*h}}
   const q=fx.shake*fx.shake*.05*m,br=Math.sin(t*1.6)*.008*m*(1+fx.hb);
@@ -1619,9 +1622,68 @@ async function nailsDown(w){
   await sleep(560);if(w==='b')for(const h of[HL,HR])goHome(h,500);camK=3.6;shot='seat';await sleep(260)}
 // ход прошёл: гвозди выстреливают обратно в темноту
 async function nailsUp(w){const g=nailM[w];if(!g.visible)return;const L=[...g.children];for(const o of L){const q=o.quaternion.clone(),d=V(0,1,0).applyQuaternion(q),a=o.position.clone();play('creak1',{v:.35,r:1.9});await tween(150,t=>{o.quaternion.copy(q).multiply(eul(Math.sin(t*50)*.05,0,Math.cos(t*43)*.05));o.position.copy(a).addScaledVector(d,.06*t)});play('whiz',{v:.45,r:1.5});sparks(V(a.x,.05,a.z),V(0,.8,0),5);punch(0,1);tween(170,t=>{o.position.copy(a).addScaledVector(d,.06+4.6*t*t)}).then(()=>g.remove(o));await sleep(50)}await sleep(190);g.visible=false}
-async function burnFlat(c,i){await sleep(i*220);play('burn',{v:.8});const m=c.material[2].clone(),e=new T.MeshBasicMaterial({visible:false});m.alphaMap=tBurn;m.alphaTest=.01;c.material=[e,e,m,e,e,e];const p=c.position.clone().add(V(0,.05,0)),L=new T.PointLight(0xff7a30,0,2.2);L.position.copy(p).add(V(0,.35,0));scene.add(L);
-  await tween(1150,t=>{L.intensity=Math.sin(t*Math.PI)*rf(1.6,2.6);m.alphaTest=.01+t*.99;m.color.setRGB(1+t*1.5,1-t*.4,1-t*.8);if(Math.random()<.6)sparks(p.clone().add(V(rf(-.14,.14),0,rf(-.2,.2))),V(0,.9,0),1);if(Math.random()<.25)puff(p,V(rf(-.1,.1),.7,0),1,{c:0x4a3a32,s:.14,g:1,life:1.2,o:.6})});scene.remove(c,L);m.dispose()}
+// чужой огонь: карту поднимает жаром со стола, поворачивает к тебе, и она сгорает
+async function burnFlat(c,i){await sleep(i*260);c.from=null;const a=c.position.clone(),r=c.rotation.clone(),z=V(a.x*.94,a.y+.42,a.z-.05),d=cam.position.clone().sub(z),x1=Math.atan2(d.z,d.y)*.92;play('cardup',{v:.5,r:.8});
+  await tween(480,t=>{const e=ezio(t);c.position.lerpVectors(a,z,e);c.rotation.set(mix(r.x,x1,e),r.y*(1-e)+Math.sin(t*Math.PI)*.12*(i?1:-1),mix(r.z,0,e)+Math.sin(t*9)*.05*e)});await ignite(c,{ms:1450,rise:.16,wait:.72});scene.remove(c)}
 async function shake(w){const g=gn(),rev=W0==='rev';await take(w,w==='p'?'look':'bup',440);if(rev){await crane(true,200);await spinCyl(1100);await crane(false,150);kick(0,1.4)}else for(let i=0;i<6;i++){kick(rf(-1.6,1.6),rf(1.5,3)*(i%2?1:-1),rf(-3,3));play('shell1|shell2|shell3|bullet1',{v:.7,r:rf(.8,1.3)});if(w==='b'){hs.vp+=rf(-2,2)}await sleep(130)}await layDown(420)}
+
+/* ---------- Огонь: карта занимается с угла, край тлеет, бумага чернеет и скручивается, вверх идут языки пламени, искры и пепел ---------- */
+const FN=128,fnA=new Float32Array(FN*FN),fnB=new Float32Array(FN*FN);
+const tFire=canvasTex(FN,FN,(x,w,h)=>paint(x,w,h,(i,j)=>{const a=clamp((fbm(i*.05,j*.05,31,3)-.5)*1.7+.5),b=clamp((fbm(i*.16,j*.16,77,3)-.5)*1.9+.5);fnA[j*w+i]=a;fnB[j*w+i]=b;return[a*255,b*255,0]}));tFire.wrapS=tFire.wrapT=T.MirroredRepeatWrapping;tFire.flipY=false;
+const FGL='uniform sampler2D fN;uniform vec2 fO,fS;uniform float fK,fT;float bF(vec2 u){vec2 n=texture2D(fN,u*.62+fS).xy;return length((u-fO)*vec2(.34,.48))*1.25+(n.x-.5)*.5+(n.y-.5)*.13;}\n';
+const mir=v=>{v=Math.abs(v)%2;return v>1?2-v:v},fAt=(b,u,v)=>{const i=Math.min(FN-1,mir(u*.62+b.S.x)*FN|0)+Math.min(FN-1,mir(v*.62+b.S.y)*FN|0)*FN;return Math.hypot((u-b.O.x)*.34,(v-b.O.y)*.48)*1.25+(fnA[i]-.5)*.5+(fnB[i]-.5)*.13};
+const FBO=[0,1,2].map(()=>{
+  const b={on:false,O:new T.Vector2(),S:new T.Vector2(),up:new T.Vector2(0,1),K:{value:-1},t:{value:0},g:new T.Group()},U={fN:{value:tFire},fO:{value:b.O},fS:{value:b.S},fK:b.K,fT:b.t};
+  const m=b.mat=mat(0xffffff,{map:backM.map,flatShading:false,side:T.DoubleSide});b.back={value:backM.map};
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U,{fB:b.back});
+    s.vertexShader='varying vec2 bU;\n'+FGL+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbU=uv;float fc=1.-smoothstep(0.,.3,bF(uv)-fK);transformed.y+=fc*fc*.06+sin(uv.x*9.+uv.y*5.+fT*3.)*.005*fc;');
+    s.fragmentShader='varying vec2 bU;uniform sampler2D fB;\n'+FGL+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  float fa=bF(bU)-fK;if(fa<0.)discard;if(!gl_FrontFacing)diffuseColor.rgb=texture2D(fB,vec2(bU.x,1.-bU.y)).rgb;
+  float ink=1.-smoothstep(.12,.36,dot(diffuseColor.rgb,vec3(.333))),chr=1.-smoothstep(.035,.15,fa);
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.5,.27,.13),1.-smoothstep(.09,.32,fa));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.01,.009),chr);`)
+    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  float fe=1.-smoothstep(.004,.026,fa),fz=texture2D(fN,bU*2.7+vec2(fT*.13,-fT*.09)).y;
+  totalEmissiveRadiance+=vec3(3.4,1.3,.3)*fe+vec3(1.7,.36,.05)*smoothstep(.56,.8,fz)*chr*(1.-fe)*.8+vec3(1.9,.5,.08)*ink*(1.-chr)*(1.-smoothstep(.1,.34,fa));`)};
+  const geo=new T.PlaneGeometry(CW,CH,12,16);geo.rotateX(-PI2);b.m=new T.Mesh(geo,m);b.m.receiveShadow=true;
+  const fg=new T.PlaneGeometry(1.16,1.16);fg.rotateX(-PI2);
+  b.f=new T.Mesh(fg,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{...U,fU:{value:b.up}},vertexShader:'varying vec2 p;void main(){p=vec2(position.x,-position.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'varying vec2 p;uniform vec2 fU;\n'+FGL+`float edge(vec2 q){vec2 u=q/vec2(.34,.48)+.5;if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)return 0.;float a=bF(u)-fK;return smoothstep(-.05,.01,a)*(1.-smoothstep(.02,.14,a));}
+void main(){vec2 sd=vec2(fU.y,-fU.x);if(abs(dot(p,sd))>.36||dot(p,fU)<-.32)discard;float m=0.;
+  float jt=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))+fT*7.));for(int i=0;i<${IOS?9:14};i++){float s=(float(i)+jt)/${IOS?9:14}.;vec2 q=p-fU*s*.3;q+=sd*(texture2D(fN,q*1.1-fU*fT*.55+fS).x-.5)*.3*s;float e=edge(q);
+    if(e>0.){float n=texture2D(fN,q*2.3-fU*(fT*1.15-s*.3)+fS.yx).y;m=max(m,e*smoothstep(s*.95-.1,s*.95+.3,n*1.3)*(1.-s*.5));}}
+  vec3 c=mix(vec3(.85,.1,.012),vec3(1.,.4,.05),smoothstep(.06,.42,m));c=mix(c,vec3(1.,.8,.4),smoothstep(.45,.95,m));gl_FragColor=vec4(c*m*1.2,1.);}`}));
+  b.f.position.y=.035;b.f.renderOrder=4;b.g.add(b.m,b.f);b.m.frustumCulled=b.f.frustumCulled=false;b.g.position.y=-6;scene.add(b.g);return b});
+let fWarm=4;const fireWarm=()=>{fWarm=5;for(const b of FBO)if(!b.on){b.g.position.set(0,-6,0);b.g.visible=true}emM.visible=asM.visible=true}; // первые кадры меню: шейдеры готовятся заранее, чтобы первая карта не дёрнула картинку
+// искры
+const EN=IOS?90:150,emb=Array.from({length:EN},()=>({l:0,p:V(0,0,0),v:V(0,0,0)})),emP=new Float32Array(EN*3),emC=new Float32Array(EN*4),emG=new T.BufferGeometry();let emI=0;
+emG.setAttribute('position',new T.BufferAttribute(emP,3));emG.setAttribute('q',new T.BufferAttribute(emC,4));
+const emU={h:{value:400}},emM=new T.Points(emG,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:emU,vertexShader:'attribute vec4 q;varying vec3 c;uniform float h;void main(){c=q.rgb;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=max(1.5,q.a*h/-v.z);}',fragmentShader:'varying vec3 c;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c*(smoothstep(1.,0.,d)*.55+smoothstep(.45,.1,d)*1.6),1.);}'}));emM.frustumCulled=false;emM.visible=false;scene.add(emM);
+// пепел: лёгкие чёрные хлопья
+const AN=36,ash=Array.from({length:AN},()=>({l:0,p:V(0,0,0),v:V(0,0,0),r:V(0,0,0)})),asM=new T.InstancedMesh(new T.PlaneGeometry(1,1.3),mat(0x2b2522,{side:T.DoubleSide}),AN),asO=new T.Object3D();let asI=0;asM.frustumCulled=false;asM.visible=false;scene.add(asM);
+function edgePt(b,lo,hi){for(let i=0;i<14;i++){const u=Math.random(),v=Math.random(),a=fAt(b,u,v)-b.K.value;if(a>lo&&a<hi)return b.g.localToWorld(V((u-.5)*CW,.03,(.5-v)*CH))}return null}
+// поджечь карту. Ждём, пока сгорит основная часть, догорает она уже сама
+function ignite(c,{ms=1250,rise=.07,wait=.66}={}){
+  const b=FBO.find(b=>!b.on)||FBO.reduce((a,q)=>q.s<a.s?q:a),top_=c.down?backM.map:c.material[2].map;c.updateWorldMatrix(true,false);c.matrixWorld.decompose(b.g.position,b.g.quaternion,b.g.scale);
+  b.mat.map=top_;b.g.updateMatrixWorld(true);const iq=b.g.quaternion.clone().invert(),u=V(0,1,0).applyQuaternion(iq);b.up.set(u.x,-u.z);if(b.up.length()<.15)b.up.set(0,1);b.up.normalize();
+  // занимается от нижнего угла
+  const sx=Math.random()<.5?-1:1;b.O.set(.5+(sx*b.up.y-b.up.x)*.5,.5+(-b.up.y-sx*b.up.x)*.5);b.O.x=clamp(b.O.x);b.O.y=clamp(b.O.y);b.S.set(rf(0,2),rf(0,2));
+  Object.assign(b,{on:true,s:performance.now(),ms,rise,p0:b.g.position.clone(),q0:b.g.quaternion.clone(),w:rf(0,9),ea:0,aa:0,sm:0});for(const k of['sU','sD'])if(c[k]){const o=c[k];b.g.add(o);setTimeout(()=>b.g.remove(o),320)}unstain(c);
+  c.visible=false;b.g.visible=true;play('burn',{v:.75,wet:.35});for(let i=0;i<5;i++)setTimeout(()=>noise(rf(.006,.016),rf(1800,4200),rf(.02,.07),'bandpass'),rf(.1,.85)*ms);return sleep(ms*wait)}
+function fireTick(t,dt,now){
+  if(fWarm){if(!--fWarm){for(const b of FBO)if(!b.on)b.g.visible=false}}
+  let li=0,lit=null;emU.h.value=ren.domElement.height*.9;
+  for(const b of FBO){if(!b.on)continue;const k=(now-b.s)/b.ms;b.t.value=t%60;if(k>=1.12){b.on=false;b.g.visible=false;continue}
+    b.K.value=mix(-.3,.92,Math.pow(clamp(k),.86))+Math.max(0,k-1)*2;const m=calm?0:1,e=k*k;b.g.position.copy(b.p0);b.g.position.y+=b.rise*e;b.g.quaternion.copy(b.q0).multiply(eul(Math.sin(t*2.3+b.w)*.05*k*m-.1*e,Math.sin(t*1.7+b.w)*.03*k*m,Math.sin(t*3.1+b.w)*.045*k*m));b.g.updateMatrixWorld(true);
+    const P=Math.sin(clamp(k*1.05)*Math.PI);li+=P*(calm?.9:mix(.75,1.25,vn(t*13,b.w|0,2)));lit=b.g.position;
+    b.ea+=dt*(calm?30:110)*P;for(;b.ea>1;b.ea--){const p=edgePt(b,-.02,.06);if(!p)continue;const q=emb[emI++%EN];q.p.copy(p);q.v.set(rf(-.16,.16),rf(.2,.75),rf(-.12,.12));q.l=q.m=rf(.5,1.5)*(Math.random()<.2?1.4:1);q.s=rf(.006,.016);q.w=rf(0,9)}
+    b.aa+=dt*17*P;for(;b.aa>1;b.aa--){const p=edgePt(b,-.02,.08);if(!p)continue;const q=ash[asI++%AN];q.p.copy(p);q.v.set(rf(-.2,.2),rf(.1,.45),rf(-.12,.2));q.r.set(rf(0,6),rf(0,6),rf(0,6));q.l=q.m=rf(1.1,2.2);q.s=rf(.006,.019);q.w=rf(0,9)}
+    b.sm+=dt*5*P;for(;b.sm>1;b.sm--){const p=edgePt(b,-.05,.1);if(p)puff(p.add(V(0,.12,0)),V(0,.42,0),1,{c:0x2c2523,s:.13,g:1.3,life:1.5,o:.34})}}
+  if(li>0){hitL.position.copy(lit).add(V(0,.22,.12));hitL.intensity=li*1.15;fLit=true}else if(fLit){fLit=false;hitL.intensity=0}
+  let any=fWarm>0;emb.forEach((q,i)=>{const j=i*3,n=i*4;if(q.l<=0){emC[n+3]=0;emP[j+1]=-9;emC[n]=emC[n+1]=emC[n+2]=0;return}any=true;q.l-=dt;const a=clamp(q.l/q.m);q.v.x+=Math.sin(t*5+q.w)*dt*.9;q.v.z+=Math.cos(t*4.3+q.w*2)*dt*.6;q.v.y+=dt*.12;q.v.multiplyScalar(1-dt*.9);q.p.addScaledVector(q.v,dt);emP[j]=q.p.x;emP[j+1]=q.p.y;emP[j+2]=q.p.z;const f=Math.min(1,a*2.2)*(calm?.8:mix(.55,1.2,vn(t*15,i,4)));emC[n]=2.1*f;emC[n+1]=(.25+.75*a)*f;emC[n+2]=.3*a*a*f;emC[n+3]=q.s});
+  emM.visible=any;if(any){emG.attributes.position.needsUpdate=true;emG.attributes.q.needsUpdate=true}
+  any=fWarm>0;ash.forEach((q,i)=>{if(q.l<=0){asO.scale.setScalar(0)}else{any=true;q.l-=dt;const fl=q.p.y<.02&&Math.abs(q.p.x)<2&&Math.abs(q.p.z)<1.8;if(fl){q.p.y=.018;q.r.x=PI2;q.r.y=0;q.v.set(0,0,0)}else{q.v.y=Math.max(-.42,q.v.y-dt*.75);q.v.x+=Math.sin(t*4+q.w)*dt*.8;q.v.x*=1-dt*1.2;q.v.z*=1-dt*1.2;q.r.x+=dt*(2+q.w*.4);q.r.z+=dt*(3-q.w*.3);q.p.addScaledVector(q.v,dt)}asO.position.copy(q.p);asO.rotation.set(q.r.x,q.r.y,q.r.z);asO.scale.setScalar(q.s*Math.min(1,q.l*3))}asO.updateMatrix();asM.setMatrixAt(i,asO.matrix)});
+  asM.visible=any;if(any)asM.instanceMatrix.needsUpdate=true}
+let fLit=false;
 
 /* ---------- Очко с пилами: станок над столом. По балкам ползут каретки, гидравлические рычаги держат диски лезвием вперёд ---------- */
 const SX=()=>.76,NOTCH=.3,BY=2.82,DR=.56,L1=.8,L2=.85;let sawPos=0,sawSpin=0,sawV=0,sawLift=0,sawNear=0,bladeGain=null;
@@ -2246,7 +2308,7 @@ function reset(){
   glass(G.p.max-G.p.hp);cleanBlood();lidTok++;Object.assign(fx,{dark:0,roll:0,hide:0,gl:0,lean:0,open:0,blood:0,bloodBase:0,run:0,blur:0,sc:0,lunT:0,lun:0,hop:0,lid:1.3,ts:1,zoom:1,hb:0});holder=null;GR.sway=0;GR.flip=0;GR.tw=0;GR.of.set(0,0,0);HL.fing=false;setW(G.w||'shot');sawn(false);if(G.dmg>1)sawn(true);GUN.rev.crane.rotation.x=0;gunSet('rest');clearSpent();shot='seat';camK=3.6;layout();rebuild();syncSkull();
   for(const h of hands){h.fast=14;h.vk='';h.sq=0;h.load=null;goHome(h,300)}for(const w of['p','b']){chains[w].visible=G[w].chain;plates[w].visible=false;if(G[w].shield)plateUp(w);dollM[w].visible=!!G[w].doll;dollM[w].position.copy(dollAt(w));nailM[w].visible=false;G[w].nail=false}
 }
-function begin(state,gm){
+function begin(state,gm){fireWarm();
   if(state&&state.bj)gm='bj';const fm=menuOff();mode='play';$('over').hidden=$('set').hidden=true;$('game').hidden=false;hush();shut('p');shut('b');aimW='';deck.visible=false;deckOn=false;sawNear=0;hitL.intensity=0;const was=GM;GM=gm||GM;for(const w of['p','b'])view[w].splice(0).forEach(c=>scene.remove(c));
   if(GM==='bj'){G=fresh(0);G.p.hp=G.b.hp=G.p.max=G.b.max=4;G.bj={pos:0,n:0,base:1,bet:1,p:[],b:[],open:false,deck:newDeck(),...(state?state.bj:{})}}else G=state?{w:'shot',loads:1,...state}:fresh(0);
   if(NET){foeSeat(true);G.newR=0}$('bjb').hidden=GM!=='bj';$('aim').hidden=GM==='bj';rig.visible=false;reset();if(fm)blink();devPlace();if(GM==='bj'){for(const k in GUN)GUN[k].g.visible=false;shot='bj';fx.hb=0}ui();if(GM==='bj')return NET?runNetBJ():runBJ();if(state)say(YOURS());run()}
