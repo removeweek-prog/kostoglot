@@ -126,7 +126,11 @@ const HAND=6;
 
 /* ---------- Звук: записи CC0 из папки sfx, эхо комнаты, глухота после ранения ---------- */
 const SND='shot1 shot2 rev1 rev2 pumpback pumpfwd shell1 shell2 shell3 bullet1 bullet2 casing1 casing2 dry hammer spin gate grab putdown card1 card3 card4 card7 cardup cardput burn crack1 crack2 snap teeth gore glass drip fall growl1 growl2 pain die breath gasp heart chain chainoff plate platebreak saw sawcut whiz nailhit nailhit2 slide blade screech zap flicker gong creak1 creak2 creak3 whisper beep hum amb'.split(' ');
-const raw={},buf={};for(const n of SND)raw[n]=fetch('sfx/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+const raw={},buf={},sLoad=(n,k=0)=>fetch('sfx/'+n+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(()=>k<4?new Promise(r=>setTimeout(r,700<<k)).then(()=>sLoad(n,k+1)):null);for(const n of SND)raw[n]=sLoad(n);
+// записи раскодируются сразу при загрузке, отдельно от живого звука: к первому касанию всё готово
+const offl=(c,sr)=>new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(c,1,sr);let decM=null;
+function decodeAll(){try{decM=offl(2,44100)}catch(e){return}for(const n of SND)raw[n].then(b=>b&&decM.decodeAudioData(b,a=>{buf[n]=a;loops()},()=>{}))}
+let LP={},irB=null;function loops(){if(!ac)return;const go=(n,f)=>{if(buf[n]&&!LP[n]){LP[n]=1;f()}};go('hum',()=>loop('hum',.13));go('amb',bed);go('blade',()=>{bladeGain=loop('blade',0,sB)})}
 let ac=null,mute=false,master=null,mouth=null,sB=null,bgB=null,vOut=null,ear=null,echo=null;
 /* Айфон: обычный звук страницы глохнет в беззвучном режиме, а после звонка или сворачивания остаётся на паузе */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);let hushEl=null;
@@ -137,23 +141,30 @@ function session(){
     hushEl=new Audio('data:audio/wav;base64,'+btoa(String.fromCharCode(...b)));hushEl.loop=true;hushEl.setAttribute('playsinline','')}
   if(hushEl.paused){const p=hushEl.play();if(p)p.catch(()=>{})}
 }
-function wake(){if(!ac||document.hidden)return;if(hushEl&&hushEl.paused)session();if(ac.state!=='running'){const p=ac.resume();if(p)p.catch(()=>{})}}
+/* Safari иногда отвечает «играю», а сам молчит, и resume его не будит. Тогда по касанию собираем звук заново */
+let sick=false,sickN=0,lastT=-1,remade=0,remN=0;
+function wake(e){if(!ac||document.hidden)return;const now=performance.now();if(hushEl&&hushEl.paused)session();
+  if(e&&e.isTrusted!==false&&sick&&now-remade>1500&&remN<8){remade=now;remN++;remake();return}
+  if(ac.state!=='running'){const p=ac.resume();if(p)p.catch(()=>{})}}
+setInterval(()=>{if(!ac||document.hidden){sickN=0;return}const t=ac.currentTime,ok=ac.state==='running'&&t>lastT;lastT=t;if(ok){sickN=0;if(!IOS||!back)sick=false;if(performance.now()-remade>6000)remN=0}else if(++sickN>1)sick=true},700);
+let back=false;const away=()=>{if(!ac||!IOS)return;back=sick=true;if(hushEl)hushEl.pause();const p=ac.suspend();if(p)p.catch(()=>{})};
 for(const n of['touchend','click','keydown'])addEventListener(n,wake,{passive:true,capture:true});
-document.addEventListener('visibilitychange',()=>{if(!ac||!IOS)return;if(document.hidden){if(hushEl)hushEl.pause();const p=ac.suspend();if(p)p.catch(()=>{})}else wake()});
-function audio(){
-  if(ac){wake();return}
+document.addEventListener('visibilitychange',()=>document.hidden?away():wake());addEventListener('pageshow',()=>wake());
+function remake(){const old=ac;ac=null;for(const w in yS)yS[w]=null;vSrc.length=0;session();graph();if(!ac){ac=old;return}back=sick=false;sickN=0;try{const p=old.close();if(p)p.catch(()=>{})}catch(e){}}
+function audio(){if(ac)return wake();session();graph()}
+function graph(){
   try{
-    session();
-    ac=new(window.AudioContext||window.webkitAudioContext)();
+    ac=new(window.AudioContext||window.webkitAudioContext)();LP={};lastT=-1;{const p=ac.state!=='running'&&ac.resume();if(p)p.catch(()=>{})}
+    {const q=ac.createBufferSource();q.buffer=ac.createBuffer(1,1,ac.sampleRate);q.connect(ac.destination);q.start()}
     ear=ac.createBiquadFilter();ear.type='lowpass';ear.frequency.value=19000;const lim=ac.createDynamicsCompressor();lim.threshold.value=-9;lim.ratio.value=9;lim.attack.value=.002;lim.release.value=.16;
     master=ac.createGain();master.connect(ear);sB=ac.createGain();sB.connect(master);bgB=ac.createGain();bgB.connect(master);vOut=ac.createGain();vOut.connect(master);ear.connect(lim);lim.connect(ac.destination);mouth=ac.createGain();mouth.connect(lim);setGain();
-    const n=ac.sampleRate*1.7|0,ir=ac.createBuffer(2,n,ac.sampleRate);
-    for(let c=0;c<2;c++){const d=ir.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/n;l+=((Math.random()*2-1)-l)*(.75-.6*t);d[i]=l*Math.pow(1-t,4.2);if([1171,1933,2917,4021].includes(i>>c))d[i]+=.8}}
-    echo=ac.createConvolver();echo.buffer=ir;const eg=ac.createGain();eg.gain.value=.55;echo.connect(eg);eg.connect(master);
-    for(const n of SND)raw[n].then(b=>b&&ac.decodeAudioData(b.slice(0),a=>{buf[n]=a;if(n==='amb')bed();if(n==='hum')loop('hum',.13)},()=>{}));
-    tapBufs();vSetup();const far=()=>{if(mode==='play'&&!mute)play(pickOf(['creak1','creak2','creak3','whisper','chainoff','drip','breath']),{v:rf(.05,.16)*SET.bg/10,r:rf(.6,.95),wet:1.4,pan:rf(-1,1)});setTimeout(far,rf(7000,17000))};setTimeout(far,6000);
+    if(!irB||irB.sampleRate!==ac.sampleRate){const n=ac.sampleRate*1.7|0,ir=irB=ac.createBuffer(2,n,ac.sampleRate);
+    for(let c=0;c<2;c++){const d=ir.getChannelData(c);let l=0;for(let i=0;i<n;i++){const t=i/n;l+=((Math.random()*2-1)-l)*(.75-.6*t);d[i]=l*Math.pow(1-t,4.2);if([1171,1933,2917,4021].includes(i>>c))d[i]+=.8}}}
+    echo=ac.createConvolver();echo.buffer=irB;const eg=ac.createGain();eg.gain.value=.55;echo.connect(eg);eg.connect(master);
+    if(!buf.tap1)tapBufs();vSetup();loops();if(!farOn){farOn=true;setTimeout(far,6000)}
   }catch(e){ac=null}
 }
+let farOn=false;const far=()=>{if(mode==='play'&&!mute)play(pickOf(['creak1','creak2','creak3','whisper','chainoff','drip','breath']),{v:rf(.05,.16)*SET.bg/10,r:rf(.6,.95),wet:1.4,pan:rf(-1,1)});setTimeout(far,rf(7000,17000))};
 // стук костяшки по дереву: короткий щелчок, несколько быстро гаснущих тонов и глухой отклик доски
 function tapBufs(){for(let k=0;k<4;k++){const sr=ac.sampleRate,n=sr*.13|0,b=ac.createBuffer(1,n,sr),d=b.getChannelData(0),m=1+(k-1.5)*.07,T_=[[190,.5,38],[415,.55,62],[930,.34,105],[1720,.2,170],[3150,.1,260]];let l=0,p=0;
   for(let i=0;i<n;i++){const t=i/sr;let v=0;for(const[f,a,q]of T_)v+=a*Math.sin(6.2832*f*m*t)*Math.exp(-t*q);l+=((Math.random()*2-1)-l)*.55;v+=l*.8*Math.exp(-t*420);d[i]=v*Math.min(1,t*2500);p=Math.max(p,Math.abs(d[i]))}for(let i=0;i<n;i++)d[i]*=.8/p;buf['tap'+(k+1)]=b}}
@@ -165,7 +176,7 @@ function play(n,{v=1,r=1,wet=.25,pan=0,at=0,ex=0}={}){
   s.connect(g);o.connect(sB);if(wet){const w=ac.createGain();w.gain.value=wet*SET.sfx/10;o.connect(w);w.connect(echo)}s.start(ac.currentTime+at);return s;
 }
 function loop(n,v,out=bgB){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf[n];s.loop=true;s.loopStart=.05;s.loopEnd=s.buffer.duration-.08;g.gain.value=v;s.connect(g);g.connect(out);s.start();return g.gain}
-function bed(){const d=buf.amb.duration-5,go=()=>{const s=ac.createBufferSource(),g=ac.createGain(),t=ac.currentTime;s.buffer=buf.amb;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.5,t+4);g.gain.setValueAtTime(.5,t+d-.5);g.gain.linearRampToValueAtTime(.0001,t+d+3.5);s.connect(g);g.connect(bgB);s.start();setTimeout(go,d*1000)};go()}
+function bed(){const me=ac,d=buf.amb.duration-5,go=()=>{if(ac!==me)return;const s=ac.createBufferSource(),g=ac.createGain(),t=ac.currentTime;s.buffer=buf.amb;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.5,t+4);g.gain.setValueAtTime(.5,t+d-.5);g.gain.linearRampToValueAtTime(.0001,t+d+3.5);s.connect(g);g.connect(bgB);s.start();setTimeout(go,d*1000)};go()}
 function noise(dur,freq,vol,type='lowpass'){
   if(!ac)return;const n=ac.sampleRate*dur|0,b=ac.createBuffer(1,n,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
   const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type=type;f.frequency.value=freq;g.gain.value=vol;s.connect(f);f.connect(g);g.connect(sB);s.start();
@@ -181,9 +192,10 @@ const VAR={},vLast={};for(const n in VOX){const b=n.replace(/_v\d$/,'');(VAR[b]=
 const vary=k=>{const l=VAR[k];if(!l||l.length<2)return k;let c;do c=l[Math.random()*l.length|0];while(c===vLast[k]);return vLast[k]=c};
 // реплики лежат подряд в одном файле, здесь длины кусков в байтах
 const VLEN=[9368,8360,9872,10628,9620,10124,8864,9872,10124,11132,9116,9872,11888,11384,12392,11132,18188,10376,15920,16424,21968,15920,20960,16676,17684,15164,27512,13400,19448,17936,14156,20456,18692,14660,13904,11636,16424,10628,17180,13652,22472,16172,13004,11852,11276,13292,10700,12140,12140,13004,26252,37196,30284,23948,27404,20492,18188,25100,27404,19916,30860,29132,27404,25676,30572,27404,24236,21068,40652,37772,40652,33740,38636,15020,25388,25964,22220,27116,15020,27692,35756,22508,25388,18476,31724,28556,19340,28556,22796,17612,24236,23948,24524,21068,24236,19916,24812,19340,37196,18764,20492,17324,29420,28556,26540,37772,21644,35468,25964,24236,28556,25100,17900,25388,15308,20492,15020,18188,36044,25676,18764,14156,14444,23084,16172,26828,34316,15884,29708,20492,23084,28268,22796,31436,25964,22796,38924,31436,28556,25388,21356,24524,23372,13868,24524,17324,23948,24812,21068,24812,19916,19628,27980,24236,20780,23084,28268,26828,35180,29132,13580,19628,23948,12140,21932,15308,23948,25964,25676,18476,19628,23372,23660,25964,11276,19628,27404,21932,34316,29996,48140,36620,27404,18188,31724,22508,25100,22220,35180,25388,17036,37772,25964,23372,27116,27980,26540,23948,30572,28844,21644,36044,24236,21932,34028,25676,26540,26252,24236,19628,24236,29132,28556,32876,25676,22508,18764,22796,25388,27692,29132,25964,28844,33740,26540,24524,28844,22220,19052,31436,28844,19340,24236,23084,28556,32588,33452,30284,32012,29420,28556,34028,26252,22796,27980,19628,23948,19052,18764,29132,21932,23084,28268,23660,23084,15884,22220,27692,21068,22508,35468,27116,21356,25964,25388,22508,24812,29132,25676,23660,30284,28556,19628,30284,24812,24524,23948,23948,30572,19340,27116,14156,33740,16172,25964,25676,18764,14156,14444,16172,21068,17324,18188,21356,27404,34892,41516,52460,8396,29420];
-raw.vox=fetch('sfx/vox.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+raw.vox=sLoad('vox');
 let voiceLvl=0,vBus=null,vAn=null,vArr=null,vFree=0,vWho='',vSrc=[];
-function vSetup(){vBus=ac.createGain();vAn=ac.createAnalyser();vAn.fftSize=512;vArr=new Uint8Array(512);const e=ac.createGain();e.gain.value=.5;vBus.connect(vAn);vBus.connect(vOut);vOut.connect(e);e.connect(echo);raw.blade.then(b=>b&&ac.decodeAudioData(b.slice(0),a=>{buf.blade=a;bladeGain=loop('blade',0,sB)},()=>{}));raw.vox.then(b=>{if(!b)return;let dc=ac;try{dc=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,24000)}catch(e){}let at=0;Object.keys(VOX).forEach((n,i)=>{const c=b.slice(at,at+=VLEN[i]);dc.decodeAudioData(c,a=>{buf[n]=a},()=>{})})})}
+function vSetup(){vBus=ac.createGain();vAn=ac.createAnalyser();vAn.fftSize=512;vArr=new Uint8Array(512);const e=ac.createGain();e.gain.value=.5;vBus.connect(vAn);vBus.connect(vOut);vOut.connect(e);e.connect(echo);}
+decodeAll();raw.vox.then(b=>{if(!b)return;let dc=decM;try{dc=offl(1,24000)}catch(e){}if(!dc)return;let at=0;Object.keys(VOX).forEach((n,i)=>{const c=b.slice(at,at+=VLEN[i]);dc.decodeAudioData(c,a=>{buf[n]=a},()=>{})})});
 const hush=()=>{for(const s of vSrc.splice(0))try{s.stop()}catch(e){}vFree=0};
 function speak(keys,cut,exact){if(!exact)keys=keys.map(vary);
   if(cut)hush();const now=performance.now();let at=Math.max(0,vFree-now),who=keys[0][0]==='h'?'h':'b';
