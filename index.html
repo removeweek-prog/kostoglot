@@ -12,7 +12,7 @@
 html,body{height:100%}
 body{margin:0;background:#000;color:var(--ink);font:400 20px/1.25 var(--pix);overflow:hidden}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0;container-type:size;overflow:hidden}
-canvas#c{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;display:block;touch-action:manipulation}
+canvas#c{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas.hit{cursor:pointer}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0 12px;touch-action:manipulation}
 button:hover{color:#fff}
@@ -1139,8 +1139,8 @@ function frame(now){
   menuTick(t,dt);const c=JF&&(GM!=='bj'||JCAM[shot])?jcam(shot):CAMS()[shot],k=1-Math.exp(-rdt*camK);cp.lerp(tmp.set(c[0],c[1],c[2]),k);cl.lerp(tmp.set(c[3],c[4],c[5]),k);
   for(let n=0;n<4;n++){const h=dt/4;for(const[a,s,d]of[['x',90,10],['y',80,9],['z',70,9],['p',80,9],['r',60,8]]){cs['v'+a]+=(-s*cs[a]-d*cs['v'+a])*h;cs[a]+=cs['v'+a]*h}}
   const q=fx.shake*fx.shake*.05*m,br=Math.sin(t*1.6)*.008*m*(1+fx.hb);
-  cam.position.set(cp.x+Math.sin(t*.5)*.022*m+rf(-q,q)+ptr.x*.05*m,Math.max(.16,cp.y+br+rf(-q,q)+cs.y*.12),cp.z+cs.z*.12);
-  cam.lookAt(cl.x+ptr.x*.07*m,cl.y+br*.5,cl.z);cam.rotateX(-cs.p*.1);cam.rotateZ(cs.r*.07+fx.roll+rf(-q,q)*.4);const fv=fov0*fx.zoom;if(Math.abs(cam.fov-fv)>.02){cam.fov=fv;cam.updateProjectionMatrix()}cam.updateMatrixWorld();
+  cam.position.set(cp.x+Math.sin(t*.5)*.022*m+rf(-q,q)+eye2.x*.05*m,Math.max(.16,cp.y+br+rf(-q,q)+cs.y*.12),cp.z+cs.z*.12);
+  cam.lookAt(cl.x+eye2.x*.07*m,cl.y+br*.5,cl.z);panTick(rdt);if(pan.x||pan.y){cam.rotateOnWorldAxis(Y1,pan.x);cam.rotateX(pan.y)}cam.rotateX(-cs.p*.1);cam.rotateZ(cs.r*.07+fx.roll+rf(-q,q)*.4);const fv=fov0*fx.zoom;if(Math.abs(cam.fov-fv)>.02){cam.fov=fv;cam.updateProjectionMatrix()}cam.updateMatrixWorld();
   handL.position.copy(camPt(-.3,.6,-.5));handL.intensity+=((holder==='p'||fx.near?1.9*buzz:0)-handL.intensity)*Math.min(1,dt*12);
   gunUpdate(now,dt);placeCards(now,rdt);shieldTick(dt);
   for(const h of hands){h.update(now,rdt);if(h.load){const l=h.load;l.o.position.copy(l.p).applyQuaternion(h.Q).add(h.P);l.o.quaternion.copy(h.Q).multiply(l.q)}}for(const a of arms)a.update();if(NET)for(const h of FH)if(h.load){const l=h.load;l.o.position.copy(l.p).applyQuaternion(h.Q).add(h.P);l.o.quaternion.copy(h.Q).multiply(l.q)}
@@ -2006,7 +2006,7 @@ function netOpen(host,code,gm='duel'){
     if(N.live&&now-N.seen>9000){const c=N.ln;cb.down();if(c)c.close()}
     if(N.on&&!N.live&&!N.gone){const s=Math.ceil(WAIT-(now-N.lost)/1000);if(!N.host&&N.t&&Math.round(now/1000)%4===0)N.t.redial();if(s<=0)N.fin('lost');else if(N.play&&mode==='play')$('say').textContent=`Связь с соперником пропала. Жду ещё ${s} с.`}},1000);
   let th=0;N.idl=setInterval(()=>{if(N.dead)return clearInterval(N.idl);if(!N.wait||!N.live||mode!=='play'){th=0;return}if(++th===18||th>18&&(th-18)%30===0)bark('j_idlehim')},1000);
-  N.eye=setInterval(()=>{if(N.dead)return clearInterval(N.eye);const l=ptr.x.toFixed(1)+','+ptr.y.toFixed(1);if(N.play&&l!==lk){lk=l;N.raw({l:l.split(',').map(Number)})}},220);
+  N.eye=setInterval(()=>{if(N.dead)return clearInterval(N.eye);const l=clamp(eye2.x-pan.x*1.7,-1,1).toFixed(1)+','+clamp(eye2.y+pan.y*2.5,-1,1).toFixed(1);if(N.play&&l!==lk){lk=l;N.raw({l:l.split(',').map(Number)})}},220);
   NET=N;(window.TNET||peerT)(host,code,cb).then(t=>{N.t=t;if(N.dead)t.stop()},()=>bad('Не загрузилась библиотека связи. Проверь интернет.'));return N;
 }
 /* лобби */
@@ -2304,6 +2304,25 @@ function bake(roots,rigid,skip){ // rigid(o): деталь движется це
 
 /* ---------- Управление ---------- */
 let mode='start';const ptr={x:0,y:0},ray=new T.Raycaster();
+/* обзор: ведёшь пальцем (или мышью с зажатой кнопкой), и голова поворачивается. Отпустил: чуть докручивается по инерции и сама возвращается к столу */
+const eye2={x:0,y:0},pan={x:0,y:0,vx:0,vy:0,id:null,drag:false,px:0,py:0,sx:0,sy:0,t:0,mt:0};const PANU=.28,PAND=.28,panX=()=>shot==='title'?.3:.56;
+const panOk=()=>!fx.near&&holder!=='p'&&/^(seat|bj|title|aim)$/.test(shot)&&!tvDrag;
+const panXY=e=>turned?[e.clientY,innerWidth-e.clientX]:[e.clientX,e.clientY];
+// у края тянется всё туже
+const panLim=(v,a,b,d)=>{const r=d>0?b-v:v-a,q=clamp(r/.22);return clamp(v+d*q,a,b)};
+$('c').addEventListener('pointerdown',e=>{if(!e.isPrimary)return;pan.drag=false;pan.id=e.pointerId;[pan.px,pan.py]=[pan.sx,pan.sy]=panXY(e);pan.vx=pan.vy=0;pan.t=pan.mt=performance.now()});
+addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.target===$('c')){const[x,y]=panXY(e);eye2.x=x/W*2-1;eye2.y=1-(y-picY)/H*2}
+  if(e.pointerId!==pan.id)return;if(e.pointerType==='mouse'&&!e.buttons){pan.id=null;return}const[x,y]=panXY(e);
+  if(!pan.drag){if(Math.hypot(x-pan.sx,y-pan.sy)<10)return;if(!panOk()){pan.px=x;pan.py=y;return}pan.drag=true;pan.px=x;pan.py=y}
+  if(!panOk())return;const n=performance.now(),k=cam.fov*Math.PI/180/H*1.25,dx=(x-pan.px)*k,dy=(y-pan.py)*k,h=Math.max(8,n-pan.mt)/1000;pan.px=x;pan.py=y;pan.mt=pan.t=n;
+  pan.x=panLim(pan.x,-panX(),panX(),dx);pan.y=panLim(pan.y,-PAND,PANU,dy);pan.vx=mix(pan.vx,dx/h,.5);pan.vy=mix(pan.vy,dy/h,.5)},{passive:true});
+const panUp=e=>{if(e.pointerId!==pan.id)return;pan.id=null;if(performance.now()-pan.mt>90)pan.vx=pan.vy=0;pan.vx=clamp(pan.vx,-2.5,2.5);pan.vy=clamp(pan.vy,-1.5,1.5)};for(const n of['pointerup','pointercancel'])addEventListener(n,panUp,{passive:true});
+// после свайпа палец не «нажимает» на карту под ним
+addEventListener('click',e=>{if(pan.drag&&e.target===$('c')&&e.detail)e.stopPropagation();pan.drag=false},true);
+$('c').addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+function panTick(dt){const ok=panOk();if(pan.id!==null&&pan.drag&&ok)return;
+  if(ok&&(pan.vx||pan.vy)){const x=pan.x,y=pan.y;pan.x=panLim(x,-panX(),panX(),pan.vx*dt);pan.y=panLim(y,-PAND,PANU,pan.vy*dt);const q=Math.exp(-dt*6);pan.vx*=q;pan.vy*=q;if(Math.hypot(pan.vx,pan.vy)<.02)pan.vx=pan.vy=0}
+  const w=performance.now()-pan.t;if(!ok||w>2200){const q=Math.exp(-dt*(ok?Math.min(2.2,(w-2200)/500):7));pan.x*=q;pan.y*=q;if(Math.abs(pan.x)+Math.abs(pan.y)<.0008)pan.x=pan.y=0}}
 function reset(){
   glass(G.p.max-G.p.hp);cleanBlood();lidTok++;Object.assign(fx,{dark:0,roll:0,hide:0,gl:0,lean:0,open:0,blood:0,bloodBase:0,run:0,blur:0,sc:0,lunT:0,lun:0,hop:0,lid:1.3,ts:1,zoom:1,hb:0});holder=null;GR.sway=0;GR.flip=0;GR.tw=0;GR.of.set(0,0,0);HL.fing=false;setW(G.w||'shot');sawn(false);if(G.dmg>1)sawn(true);GUN.rev.crane.rotation.x=0;gunSet('rest');clearSpent();shot='seat';camK=3.6;layout();rebuild();syncSkull();
   for(const h of hands){h.fast=14;h.vk='';h.sq=0;h.load=null;goHome(h,300)}for(const w of['p','b']){chains[w].visible=G[w].chain;plates[w].visible=false;if(G[w].shield)plateUp(w);dollM[w].visible=!!G[w].doll;dollM[w].position.copy(dollAt(w));nailM[w].visible=false;G[w].nail=false}
