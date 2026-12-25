@@ -128,9 +128,22 @@ const HAND=6;
 const SND='shot1 shot2 rev1 rev2 pumpback pumpfwd shell1 shell2 shell3 bullet1 bullet2 casing1 casing2 dry hammer spin gate grab putdown card1 card3 card4 card7 cardup cardput burn crack1 crack2 snap teeth gore glass drip fall growl1 growl2 pain die breath gasp heart chain chainoff plate platebreak saw sawcut whiz nailhit nailhit2 slide blade screech zap flicker gong creak1 creak2 creak3 whisper beep hum amb'.split(' ');
 const raw={},buf={};for(const n of SND)raw[n]=fetch('sfx/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
 let ac=null,mute=false,master=null,mouth=null,sB=null,bgB=null,vOut=null,ear=null,echo=null;
+/* Айфон: обычный звук страницы глохнет в беззвучном режиме, а после звонка или сворачивания остаётся на паузе */
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);let hushEl=null;
+function session(){
+  try{if(navigator.audioSession){navigator.audioSession.type='playback';return}}catch(e){}
+  if(!IOS)return;
+  if(!hushEl){const n=4000,b=new Uint8Array(44+n).fill(128),d=new DataView(b.buffer),w=(o,s)=>{for(let i=0;i<4;i++)b[o+i]=s.charCodeAt(i)};w(0,'RIFF');d.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,8000,true);d.setUint16(32,1,true);d.setUint16(34,8,true);w(36,'data');d.setUint32(40,n,true);
+    hushEl=new Audio('data:audio/wav;base64,'+btoa(String.fromCharCode(...b)));hushEl.loop=true;hushEl.setAttribute('playsinline','')}
+  if(hushEl.paused){const p=hushEl.play();if(p)p.catch(()=>{})}
+}
+function wake(){if(!ac||document.hidden)return;if(hushEl&&hushEl.paused)session();if(ac.state!=='running'){const p=ac.resume();if(p)p.catch(()=>{})}}
+for(const n of['touchend','click','keydown'])addEventListener(n,wake,{passive:true,capture:true});
+document.addEventListener('visibilitychange',()=>{if(!ac||!IOS)return;if(document.hidden){if(hushEl)hushEl.pause();const p=ac.suspend();if(p)p.catch(()=>{})}else wake()});
 function audio(){
-  if(ac){ac.resume();return}
+  if(ac){wake();return}
   try{
+    session();
     ac=new(window.AudioContext||window.webkitAudioContext)();
     ear=ac.createBiquadFilter();ear.type='lowpass';ear.frequency.value=19000;const lim=ac.createDynamicsCompressor();lim.threshold.value=-9;lim.ratio.value=9;lim.attack.value=.002;lim.release.value=.16;
     master=ac.createGain();master.connect(ear);sB=ac.createGain();sB.connect(master);bgB=ac.createGain();bgB.connect(master);vOut=ac.createGain();vOut.connect(master);ear.connect(lim);lim.connect(ac.destination);mouth=ac.createGain();mouth.connect(lim);setGain();
@@ -170,7 +183,7 @@ const vary=k=>{const l=VAR[k];if(!l||l.length<2)return k;let c;do c=l[Math.rando
 const VLEN=[9368,8360,9872,10628,9620,10124,8864,9872,10124,11132,9116,9872,11888,11384,12392,11132,18188,10376,15920,16424,21968,15920,20960,16676,17684,15164,27512,13400,19448,17936,14156,20456,18692,14660,13904,11636,16424,10628,17180,13652,22472,16172,13004,11852,11276,13292,10700,12140,12140,13004,26252,37196,30284,23948,27404,20492,18188,25100,27404,19916,30860,29132,27404,25676,30572,27404,24236,21068,40652,37772,40652,33740,38636,15020,25388,25964,22220,27116,15020,27692,35756,22508,25388,18476,31724,28556,19340,28556,22796,17612,24236,23948,24524,21068,24236,19916,24812,19340,37196,18764,20492,17324,29420,28556,26540,37772,21644,35468,25964,24236,28556,25100,17900,25388,15308,20492,15020,18188,36044,25676,18764,14156,14444,23084,16172,26828,34316,15884,29708,20492,23084,28268,22796,31436,25964,22796,38924,31436,28556,25388,21356,24524,23372,13868,24524,17324,23948,24812,21068,24812,19916,19628,27980,24236,20780,23084,28268,26828,35180,29132,13580,19628,23948,12140,21932,15308,23948,25964,25676,18476,19628,23372,23660,25964,11276,19628,27404,21932,34316,29996,48140,36620,27404,18188,31724,22508,25100,22220,35180,25388,17036,37772,25964,23372,27116,27980,26540,23948,30572,28844,21644,36044,24236,21932,34028,25676,26540,26252,24236,19628,24236,29132,28556,32876,25676,22508,18764,22796,25388,27692,29132,25964,28844,33740,26540,24524,28844,22220,19052,31436,28844,19340,24236,23084,28556,32588,33452,30284,32012,29420,28556,34028,26252,22796,27980,19628,23948,19052,18764,29132,21932,23084,28268,23660,23084,15884,22220,27692,21068,22508,35468,27116,21356,25964,25388,22508,24812,29132,25676,23660,30284,28556,19628,30284,24812,24524,23948,23948,30572,19340,27116,14156,33740,16172,25964,25676,18764,14156,14444,16172,21068,17324,18188,21356,27404,34892,41516,52460,8396,29420];
 raw.vox=fetch('sfx/vox.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
 let voiceLvl=0,vBus=null,vAn=null,vArr=null,vFree=0,vWho='',vSrc=[];
-function vSetup(){vBus=ac.createGain();vAn=ac.createAnalyser();vAn.fftSize=512;vArr=new Uint8Array(512);const e=ac.createGain();e.gain.value=.5;vBus.connect(vAn);vBus.connect(vOut);vOut.connect(e);e.connect(echo);raw.blade.then(b=>b&&ac.decodeAudioData(b.slice(0),a=>{buf.blade=a;bladeGain=loop('blade',0,sB)},()=>{}));raw.vox.then(b=>{if(!b)return;const dc=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,24000);let at=0;Object.keys(VOX).forEach((n,i)=>{const c=b.slice(at,at+=VLEN[i]);dc.decodeAudioData(c,a=>{buf[n]=a},()=>{})})})}
+function vSetup(){vBus=ac.createGain();vAn=ac.createAnalyser();vAn.fftSize=512;vArr=new Uint8Array(512);const e=ac.createGain();e.gain.value=.5;vBus.connect(vAn);vBus.connect(vOut);vOut.connect(e);e.connect(echo);raw.blade.then(b=>b&&ac.decodeAudioData(b.slice(0),a=>{buf.blade=a;bladeGain=loop('blade',0,sB)},()=>{}));raw.vox.then(b=>{if(!b)return;let dc=ac;try{dc=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,24000)}catch(e){}let at=0;Object.keys(VOX).forEach((n,i)=>{const c=b.slice(at,at+=VLEN[i]);dc.decodeAudioData(c,a=>{buf[n]=a},()=>{})})})}
 const hush=()=>{for(const s of vSrc.splice(0))try{s.stop()}catch(e){}vFree=0};
 function speak(keys,cut,exact){if(!exact)keys=keys.map(vary);
   if(cut)hush();const now=performance.now();let at=Math.max(0,vFree-now),who=keys[0][0]==='h'?'h':'b';
