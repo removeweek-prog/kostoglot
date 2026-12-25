@@ -632,7 +632,7 @@ const glow=new T.PointLight(0x7dff8a,.35,1.5);glow.position.set(1.45,.45,.6);sce
 const bigHeart=new Path2D(CARDS.heart.d);
 
 /* ---------- Свет ---------- */
-const spot=new T.SpotLight(0xffe4d2,1.75,9,.82,.75,1.1);spot.position.set(.35,4,.95);spot.castShadow=true;spot.shadow.mapSize.set(2048,2048);spot.shadow.bias=-.0012;spot.shadow.radius=2.6;scene.add(spot);spot.target.position.set(0,0,-.35);scene.add(spot.target);
+const spot=new T.SpotLight(0xffe4d2,1.75,9,.82,.75,1.1);spot.position.set(.35,4,.95);spot.castShadow=true;spot.shadow.mapSize.set(IOS?1024:2048,IOS?1024:2048);spot.shadow.bias=-.0012;spot.shadow.radius=2.6;scene.add(spot);spot.target.position.set(0,0,-.35);scene.add(spot.target);
 const front=new T.SpotLight(0xffd2be,1.5,7,.36,.7,1);front.position.set(.5,2.3,.9);front.target=head;scene.add(front);
 const sideL=new T.PointLight(0xffa896,2.1,4.2),sideR=new T.PointLight(0xffa896,1.9,4.2);sideL.position.set(-2,1.9,.3);sideR.position.set(2.1,1.9,.3);scene.add(sideL,sideR);
 const ambL=new T.AmbientLight(0x8a7470,.42);scene.add(ambL);
@@ -1059,7 +1059,7 @@ function glass(n){
 }
 
 /* ---------- Кадр ---------- */
-let gq=0,slowT=-6;let W=0,H=0,picY=0,turned=false,last=performance.now(),fov0=54,hbNext=0;
+const gq0=IOS?1:0;let gq=gq0,slowT=-6;let W=0,H=0,picY=0,turned=false,last=performance.now(),fov0=54,hbNext=0;
 function resize(){
   // игра всегда лежит боком: телефон стоймя поворачивает сцену, в узком окне сверху и снизу чёрные поля
   const vw=innerWidth,vh=innerHeight,st=$('stage').style;turned=vh>vw&&(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0&&vw<600);const sw=turned?vh:vw,sh=turned?vw:vh;st.width=sw+'px';st.height=sh+'px';st.transform=turned?`translateX(${vw}px) rotate(90deg)`:'none';
@@ -1073,7 +1073,7 @@ function resize(){
 /* ---------- Настроение: голос ведёт тело. Орёт: бросается вперёд и лупит кулаками по столу, шепчет: подползает, издевается: трясётся от смеха ---------- */
 const MOOD={};for(const[s,l]of Object.entries({"a": "m_t9 m_t9_v2 m_aim_v5 m_hit3_v2 m_own3 m_own3_v2 m_own3_v3 m_miss_v2 m_r2_v2 m_r3_v2 m_die_v2 m_fire m_idle_v3 m_lowb m_lowb_v3 m_chained m_pillbad m_pillbad_v2 m_21_v2 m_bust", "w": "m_start_v3 m_t2 m_t2_v2 m_t6 m_t6_v2 m_aim m_aim_v3 m_hit3 m_die m_die_v3 m_win_v3 m_load_v3 m_idle_v2 m_idle_v6 m_low m_lowb_v2 m_mine_v3 m_look m_doll_v2 m_more_v3 m_wind m_close", "t": "m_start_v2 m_t1_v2 m_t3_v2 m_t5 m_t5_v2 m_t7 m_t7_v2 m_aim_v4 m_hit1 m_hit1_v2 m_hit2_v2 m_hit3_v3 m_own2 m_own2_v2 m_blank m_blank_v2 m_bself m_bself_v3 m_win_v2 m_saw m_saw_v2 m_steal m_steal_v2 m_load_v2 m_fire_v2 m_nail_v2 m_spin m_spin_v3 m_idle_v4 m_low_v2 m_card m_card_v3 m_mine m_look_v2 m_doll m_chain m_shield_v2 m_heal_v2 m_more_v2 m_stop_v2 m_21 m_wind_v2 m_close_v2 m_deal_v2 m_ybust m_ybust_v2"}))for(const k of l.split(' '))MOOD[k]=s;
 for(const[s,l]of Object.entries({"a": "j_start_v4 j_aimme_v2 j_aimhim_v2 j_hitme j_hithim j_hithim_v3 j_selfhit j_selfhit_v2 j_misshim j_lowhim j_steal_v2 j_stolen j_chainhim_v2 j_chainme j_idlehim_v2 j_r2_v2 j_win_v2 j_lost j_left o_standhim o_21him o_bustme o_busthim o_sawhim", "w": "j_you_v2 j_him_v3 j_aimme j_aimhim j_selfhim_v2 j_misshim_v2 j_lowhim_v2 j_lowme j_cardhim j_stolen_v2 j_look j_doll j_lose_v2 o_him o_hitme_v2 o_dblhim o_edgeme o_edgehim", "t": "j_start_v2 j_start_v3 j_you j_him j_aimme_v3 j_aimhim_v3 j_hitme_v2 j_hithim_v2 j_selfhim j_missme j_lowme_v2 j_card j_cardhim_v2 j_steal j_shield j_chainhim j_heal j_idlehim j_r2 j_back j_re o_start o_deal_v2 o_you_v2 o_hitme o_hithim o_open_v2 o_21me o_bustme_v2 o_dblme o_sawme_v2 o_win o_lose"}))for(const k of l.split(" "))MOOD[k]=s;
-let moodN=0,rageEnd=0,slamOn=false;fx.lun=0;fx.lunT=0;fx.lunK=6;fx.rg=0;fx.hop=0;
+const SHZ=-2.3;let shK=0,shAside=false,moodN=0,rageEnd=0,slamOn=false;fx.lun=0;fx.lunT=0;fx.lunK=6;fx.rg=0;fx.hop=0;
 const room4=()=>NET?.45:holder==='b'||deckOn?.28:GM==='bj'&&G.bj&&G.bj.pos>0?.4:1.15;
 function lungeTo(v,k,ms){const n=++moodN;fx.lunT=calm?Math.min(.2,v):v;fx.lunK=k;setTimeout(()=>{if(n===moodN){fx.lunT=0;fx.lunK=4.5}},ms)}
 function emote(k,d){
@@ -1095,7 +1095,7 @@ function thump(L,big){
 }
 // кулаки: замах над головой, удар, стол подпрыгивает. Если руки понадобились игре, удар обрывается
 async function slam(n){
-  if(NET||calm||slamOn||holder==='b'||deckOn||G.b.chain||!HL.home||!HR.home)return;slamOn=true;const K=new Map(),mv=(h,P,Q,ms,a)=>{h.go(()=>({P,Q}),HP.fist,ms,a);K.set(h,h.k)},ok=()=>[...K].every(([h,k])=>h.k===k);
+  if(NET||calm||slamOn||holder==='b'||deckOn||G.b.chain||!HL.home||!HR.home)return;slamOn=true;{const g=plates.b;if(g.visible&&!g.brk&&g.up>.3){shAside=true;await sleep(290);shAside=false;if(holder==='b'||deckOn||G.b.chain||!HL.home||!HR.home||mode!=='play'){slamOn=false;return}}}const K=new Map(),mv=(h,P,Q,ms,a)=>{h.go(()=>({P,Q}),HP.fist,ms,a);K.set(h,h.k)},ok=()=>[...K].every(([h,k])=>h.k===k);
   for(let i=0;i<n;i++){const big=i===n-1,L=big?[HL,HR]:[i%2?HL:HR];
     for(const h of L){h.wind=true;mv(h,V(h.side*.8,1.0,-1.4),eul(-.8,-h.side*.6,-h.side*.9,'YXZ'),i?150:190,.06)}await sleep(i?165:215);if(!ok())break;
     for(const h of L)h.wind=false;for(const h of L)mv(h,V(h.side*.72,.14,-1.4),eul(.05,-h.side*.2,-h.side*1.35),big?70:62,0);await sleep(big?70:62);if(!ok())break;
@@ -1111,12 +1111,19 @@ function headUpdate(t,dt,m){
   const talkA=fx.jaw>0?Math.abs(Math.sin(t*11))*.24+Math.abs(Math.sin(t*17.3))*.1:0;jaw.rotation.x=.04+Math.sin(t*1.1)*.02*m+talkA+(vWho==='b'?voiceLvl*.42:0)+gl*.14+Math.abs(hs.j)*.35+op*.55+(vWho==='b'?voiceLvl*.22*fx.rg:0);jaw.rotation.z=hs.j*.14+fx.bite*Math.sin(t*60)*.03;jaw.position.x=hs.j*.03;
   glint.opacity+=((fx.gl||fx.rg>.3?1:.28)*(vn(t*3,4,4)>.2?1:.2)-glint.opacity)*Math.min(1,dt*6);
   for(const c of chunks)if(c.on){const e=crack*.03*c.w+fx.bite*.05*c.w;c.position.copy(c.o).multiplyScalar(1+e);if(fx.bite>0)c.position.x+=Math.sin(t*70+c.ph)*.006*fx.bite;c.rotation.z=crack*.05*Math.sin(c.ph)}
+  {const g=plates.b,on=!NET&&g.visible&&!g.brk&&Math.abs(g.position.x)<1.05;shK+=((on?1:0)-shK)*Math.min(1,dt*(on?22:7));const o=Math.max(0,head.position.z-SHZ+Math.max(0,-hs.p)*.55+Math.sin(clamp(g.up)*Math.PI)*.1);head.position.z-=o*shK;g.push=(g.push||0)+((on?Math.min(.1,o*.16):0)-(g.push||0))*Math.min(1,dt*12)} // за щитом: упирается в него и толкает
   if(sc){head.rotation.y+=Math.sin(t*7.5)*.42*Math.min(1,sc)*m;head.rotation.z+=Math.sin(t*31)*.05*sc*m-hs.x*.4;head.rotation.x-=.14*Math.min(1,sc)}if(mnK){head.position.x+=1.06*mnK;head.position.y+=.05*mnK;head.position.z+=1.25*mnK;head.rotation.y-=.36*mnK;head.rotation.z-=.07*mnK}
   if(NET)head.rotation.y-=.5*foe.aw;
   head.updateMatrixWorld(true);const b=head.localToWorld(V(0,-.2,-.32));if(NET)JG.worldToLocal(b);for(const v of head.neck){const u=(v.i+.4)/7;v.position.set(mix(b.x,mnK*.95,u),mix(b.y,.45-hd*2,Math.pow(u,1.4)),mix(b.z,-3.8+mnK*1.1,u));v.scale.z=.62*(1+Math.max(0,U1)*.95)}
 }
+// браузер телефона иногда перестаёт просить кадры, пока не тронешь экран. Тогда рисуем по таймеру и дёргаем холст, чтобы он показался
+let raf=0,lastEnd=0,stall=0,stallN=0;const frLoop=now=>{raf=requestAnimationFrame(frLoop);stall=0;frame(now);lastEnd=performance.now()};
+setInterval(()=>{const now=performance.now();if(document.hidden||!lastEnd||now-lastEnd<(stall?14:260))return;stall++;stallN++;cancelAnimationFrame(raf);raf=requestAnimationFrame(frLoop);$('c').style.transform=stall%2?'translateZ(.01px)':'translateZ(0)';frame(now);lastEnd=performance.now()},30);
+if(IOS){const a=document.createElement('i');a.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;pointer-events:none;background:#000';document.body.append(a);if(a.animate)a.animate([{transform:'translateX(0)'},{transform:'translateX(1px)'}],{duration:900,iterations:Infinity,direction:'alternate'})}
+// и не даём экрану гаснуть посреди партии
+let wl=null;addEventListener('click',()=>{if(wl||!navigator.wakeLock||!matchMedia('(pointer:coarse)').matches)return;wl=1;navigator.wakeLock.request('screen').then(l=>{wl=l;l.addEventListener('release',()=>{wl=null})}).catch(()=>{wl=null})},{passive:true,capture:true});
 function frame(now){
-  requestAnimationFrame(frame);const rdt=Math.min(.4,(now-last)/1000),dt=Math.min(.05,rdt),t=now/1000,m=calm?0:1;last=now;
+  const rdt=clamp((now-last)/1000,0,.4),dt=Math.min(.05,rdt),t=now/1000,m=calm?0:1;last=now;
   for(const a of tw)a.fn(clamp((now-a.s)/a.ms));
   for(const[k,v]of[['shake',2.2],['white',5.5],['flick',1],['jaw',1],['scr',1],['pulse',1.6],['bite',1.1]])fx[k]=Math.max(0,fx[k]-dt*v);
   fx.blood+=(fx.bloodBase-fx.blood)*(1-Math.exp(-rdt*(fx.blood>fx.bloodBase?.32:3)));
@@ -1138,7 +1145,7 @@ function frame(now){
   U.t.value=calm?0:t;U.dark.value=fx.dark;U.white.value=calm?fx.white*.2:Math.min(1,fx.white);U.ab.value=(fx.shake+fx.blur*.6)*m;U.blood.value=fx.blood;U.blur.value=fx.blur*m;U.lid.value=fx.lid;U.pulse.value=fx.pulse;U.vig.value+=(cuts/(G?G.p.max:3)-U.vig.value)*Math.min(1,dt*2.5);
   ren.setRenderTarget(rt);ren.render(scene,cam);postRun();
   // если компьютер не тянет, сначала убираем тени в углах, потом чёткость
-  if(!document.hidden&&rdt<.25){slowT=rdt>.04?slowT+rdt:Math.max(0,slowT-rdt*2);if(slowT>2.5&&gq<2){slowT=-3;gq++;resize()}}
+  if(!document.hidden){slowT=rdt>.04?slowT+Math.min(rdt,.25):Math.max(0,slowT-rdt*2);if(slowT>2.5&&gq<2){slowT=-3;gq++;resize()}}
 }
 
 /* ---------- Правила ---------- */
@@ -1359,10 +1366,10 @@ const plates={};{
 }
 delete plates.m;delete plates.n;
 // у соперника: 1 прикрывает его целиком, 0 отставлен вбок, пока руки заняты. У тебя: 1 перед глазами, 0 опущен
-function shPose(w){const g=plates[w],u=ezio(clamp(g.up));if(w==='b'){const P=V(1.3,.005,-1.66).lerp(V(0,.005,-1.66),u);P.y+=Math.sin(u*Math.PI)*.07;return{P,Q:eul(-.05,mix(-.55,0,u),Math.sin(u*Math.PI)*.1)}}
+function shPose(w){const g=plates[w],u=ezio(clamp(g.up));if(w==='b'){const P=V(1.3,.005,-1.66).lerp(V(0,.005,-1.66),u);P.y+=Math.sin(u*Math.PI)*.09;P.z+=Math.sin(u*Math.PI)*.3;return{P,Q:eul(-.05,-.55*(1-step(.05,.5,u)),Math.sin(u*Math.PI)*.1)}}
   const k=cam.fov/56;return{P:camPt(cs.y*-.004,mix(-1.05,0,u)-cs.p*.004,-.5/k),Q:cam.quaternion.clone().multiply(eul(mix(.9,0,u),0,cs.r*.01))}}
-const shBusy=w=>w==='p'?holder==='p'||armed||fx.near||GR.key==='look':holder==='b'||(NET?FH:[HL,HR]).some(h=>!h.home);
-function shieldTick(dt){for(const w of['p','b']){const g=plates[w];if(!g.visible||g.fall)continue;const o=g.ut;g.ut=shBusy(w)||fx.roll>.05?0:1;if(o!==g.ut)play(g.ut?'putdown':'grab',{v:.45,r:.7});g.up+=clamp(g.ut-g.up,-dt*3.1,dt*3.1);const q=shPose(w);g.position.copy(q.P);g.quaternion.copy(q.Q);if(w==='b')g.position.y+=fx.hop*.05}}
+const shBusy=w=>w==='p'?holder==='p'||armed||fx.near||GR.key==='look':holder==='b'||shAside||(NET?FH:[HL,HR]).some(h=>!h.home);
+function shieldTick(dt){for(const w of['p','b']){const g=plates[w];if(!g.visible||g.fall)continue;const o=g.ut;g.ut=shBusy(w)||fx.roll>.05||w==='b'&&!NET&&!g.ut&&(head.position.z>-2.3||fx.lunT>.2)?0:1;if(o!==g.ut)play(g.ut?'putdown':'grab',{v:.45,r:.7});g.up+=clamp(g.ut-g.up,-dt*3.1,dt*3.1);const q=shPose(w);g.position.copy(q.P);g.quaternion.copy(q.Q);if(w==='b'){g.position.y+=fx.hop*.05;g.position.z+=(g.push||0)*g.up}}}
 function plateUp(w){const g=plates[w];g.scale.set(1,1,1);g.bk.visible=true;g.brk=null;g.bits.forEach(b=>{dropPhys(b);g.add(b);b.visible=true;b.position.copy(b.p);b.quaternion.set(0,0,0,1);b.scale.set(1,1,1)});g.visible=true;const tk=g.fall={};play('chainoff',{v:.35,r:.6});g.up=g.ut=1;
   const land=()=>{play('plate',{v:1});play('putdown',{v:1.1,r:.55});punch(0,3,rf(-1,1));fx.shake=Math.max(fx.shake,.5)};
   if(w==='p'){tween(330,t=>{if(g.fall!==tk)return;const q=shPose('p');g.position.copy(q.P).add(V(0,1.15*(1-t*t),0).applyQuaternion(cam.quaternion));g.quaternion.copy(q.Q)}).then(()=>{if(g.fall!==tk)return;g.fall=null;land()});return}
@@ -2280,7 +2287,7 @@ addEventListener('keydown',e=>{
 const ro=new ResizeObserver(resize);ro.observe(document.documentElement);
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>({game:saved}));
-function boot(d){resize();G=fresh(0);screen();G=null;gunSet('rest');menuOn();setApply();setFill();const c=CAMS().title;cp.set(c[0],c[1],c[2]);cl.set(c[3],c[4],c[5]);requestAnimationFrame(frame);$('rec').textContent=wins();if(d&&d.game)begin(d.game,'duel');else{$('go3').hidden=!canNet;const c=location.hash.slice(1);if(canNet&&/^[A-Za-z0-9]{5}$/.test(c)){lobby('Тебя ждут за столом. Нажми «войти».');$('code').value=c.toUpperCase();$('mk').hidden=$('mk2').hidden=true}}}
+function boot(d){resize();G=fresh(0);screen();G=null;gunSet('rest');menuOn();setApply();setFill();const c=CAMS().title;cp.set(c[0],c[1],c[2]);cl.set(c[3],c[4],c[5]);raf=requestAnimationFrame(frLoop);$('rec').textContent=wins();if(d&&d.game)begin(d.game,'duel');else{$('go3').hidden=!canNet;const c=location.hash.slice(1);if(canNet&&/^[A-Za-z0-9]{5}$/.test(c)){lobby('Тебя ждут за столом. Нажми «войти».');$('code').value=c.toUpperCase();$('mk').hidden=$('mk2').hidden=true}}}
 if(hot&&hot.ready)hot.ready(boot);else boot((hot&&hot.data)||{});
 
 // долго молчишь: подгоняет, злится, предупреждает и убивает. Пока двигаешь мышью или листаешь, до расправы не доходит
@@ -2295,7 +2302,7 @@ let idleSet;{let a0=null,at=0,act=0;const IDLE=[16,32,46,58],seen=()=>{act=perfo
   setInterval(tick,1000);idleSet=n=>{act=-9e9;at=n;a0=ask}}
 
 // вернулся на вкладку: пробуем снова полное качество
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&gq){gq=0;slowT=-4;resize()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&gq>gq0){gq=gq0;slowT=-4;resize()}});
 
 }
 </script>
