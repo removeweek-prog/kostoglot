@@ -409,7 +409,7 @@ class Hand{
     const src=()=>{const s=k(this),R=s.r*obj.scale.x/this.s;
       if(s.id!==sig){sig=s.id;tq=basis(s.d,s.n);const Ai=s.a.clone().applyQuaternion(tq.clone().invert());Ai.x*=this.m;const Pc=V(0,-(R+.024+(s.dy||0)),s.dz??.05);
         this.pose=this.grasp(Pc,Ai.normalize(),R,s.fix);off=V(0,Pc.y,Pc.z).multiplyScalar(this.s/obj.scale.x).applyQuaternion(tq)}
-      if(s.id!==this.sg){this.sg=s.id}const tp=s.p.clone().sub(off);if(s.tr&&!s.ps){const iq=isq(tq),lc=v=>{const q=v.clone().sub(tp).applyQuaternion(iq).multiplyScalar(obj.scale.x/this.s);q.x*=this.m;return q},ps=this.pose;s.ps={f:[this.reachTo(0,lc(s.tr)),...ps.f.slice(1)],t:s.th?this.reachTo(-1,lc(s.th)):ps.t}}if(s.ps)this.pose=s.ps;this.wlim=s.id==='t'?.8:s.id[0]==='p'||s.id==='m'||s.id==='s'?.75:.5;if(!lq){lq=tq.clone();lp=tp}
+      if(s.id!==this.sg){this.sg=s.id}const tp=s.p.clone().sub(off);if((s.tr||s.th)&&!s.ps){const iq=isq(tq),lc=v=>{const q=v.clone().sub(tp).applyQuaternion(iq).multiplyScalar(obj.scale.x/this.s);q.x*=this.m;return q},ps=this.pose;s.ps={f:[s.tr?this.reachTo(0,lc(s.tr)):ps.f[0],...ps.f.slice(1)],t:s.th?this.reachTo(-1,lc(s.th)):ps.t}}if(s.ps)this.pose=s.ps;this.wlim=s.id==='t'?.8:s.id[0]==='p'||s.id==='m'||s.id==='s'?.75:.5;if(!lq){lq=tq.clone();lp=tp}
       const e=1-Math.exp(-(this.rdt||.016)*18);lq.slerp(tq,e);lp.lerp(tp,s.id[0]==='p'?1:e);
       const P=LW(obj,lp.clone()),Qh=WQ(obj).multiply(lq);if(!this.gv||JF)return{P,Q:Qh};
       // живая кисть проворачивается вокруг рукояти вслед за предплечьем: хват тот же, запястье прямое
@@ -520,7 +520,7 @@ const hands=[HL,HR],pairs={p:[none,none],b:[HL,HR]};
 function goHome(h,ms=450){if(h===none)return sleep(ms);const r=h.go(h.rest,HP.rest,ms,.14),k=h.k;return r.then(()=>{if(h.k===k)h.home=true})}
 
 /* ---------- Оружие: лепка с фасками, сталь с бликами, дерево с волокном ---------- */
-const PI2=Math.PI/2,GUN={};
+const PI2=Math.PI/2,GUN={};let revSD;
 const rb=(x,y,z,a,b,c,h,k,l,r)=>{const X=Math.abs(x-a)-h+r,Y=Math.abs(y-b)-k+r,Z=Math.abs(z-c)-l+r;return len(Math.max(X,0),Math.max(Y,0),Math.max(Z,0))+Math.min(Math.max(X,Y,Z),0)-r};
 const rodX=(x,y,z,b,c,r,x0,x1,e=.004)=>{const R=len(y-b,z-c)-r+e,X=Math.abs(x-(x0+x1)/2)-(x1-x0)/2+e;return len(Math.max(R,0),Math.max(X,0))+Math.min(Math.max(R,X),0)-e};
 // комната, отражённая в металле: софиты и тёплые полосы в темноте
@@ -561,18 +561,18 @@ const hook=(x,y,z,top,l)=>{let d=1;for(let i=0;i<3;i++){const a=i/3,b=(i+1)/3,c=
   const fl=(x,y,z)=>{let d=rb(x,y,z,.36,BY-.052,0,.215,.02,.019,.009);d=smin(d,rb(x,y,z,.36,BY+.04,0,.262,.012,.013,.004),.004);for(let i=0;i<4;i++)d=smax(d,-rb(x,y,z,.25+i*.09,BY+.043,0,.028,.006,.03,.004),.003);d=smin(d,rb(x,y,z,.585+(y-BY)*-.35,BY+.066,0,.03,.022,.006,.003),.004);return d},rib=sc(g,fl,[.13,.02,-.035],[.64,.205,.035],.0062);mesh(box(.004,.02,.008),M.red,g,.556,BY+.07,0).visible=false;
   const ff=(x,y,z)=>{let d=rb(x,y,z,.02,CY+.0,0,.137,.117,.027,.013);d=smin(d,rodX(x,y,z,CY,0,.071,-.112,-.066,.012),.012);d=smax(d,-rb(x,y,z,.035,CY,0,.0945,.0825,.09,.008),.005);d=smin(d,rodX(x,y,z,BY,0,.046,.136,.18,.006),.012);
     d=smax(d,(-x-.075)*.75+(y-.135),.02);d=smax(d,-rb(x,y,z,-.13,.12,0,.05,.075,.0125,.004),.004);d=smin(d,smax(cap(x,y,z,-.095,-.02,0,-.185,-.225,0,.032,.034),Math.abs(z)-.019,.008),.03);d=smax(d,-rb(x,y,z,.02,CY+.12,0,.09,.006,.005,.002),.003);for(const s of[-1,1])d=smax(d,-Math.max(Math.abs(len(x+.085,y+.0,0)-.034)-.0015,Math.abs(z-s*.028)-.003),.002);return d};
-  sc(g,ff,[-.235,-.275,-.085],[.195,.19,.085],.0064);
+  sc(g,ff,[-.235,-.275,-.085],[.195,.19,.085],.0064);revSD=(x,y,z)=>Math.min(ff(x,y,z),fg(x,y,z),cap(x,y,z,.15,BY,0,.66,BY,0,.038,.042),rb(x,y,z,.36,BY-.052,0,.215,.02,.019,.009),cap(x,y,z,.085,-.058,0,.045,-.128,0,.006,.006),cap(x,y,z,.045,-.128,0,-.05,-.112,0,.006,.006),cap(x,y,z,-.108,.07,0,-.165,.155,0,.012,.008));
   const cv=t=>[mix(-.115,-.185,t)-Math.sin(t*Math.PI)*.006,mix(-.03,-.24,t)],fg=(x,y,z)=>{const t=clamp((-.03-y)/.21),[cx]=cv(t),h=mix(.044,.056,step(.35,1,t))-.005*Math.sin(t*9),w=mix(.03,.041,step(.0,.75,t));let d=(Math.pow(Math.pow(Math.abs(x-cx)/h,2.3)+Math.pow(Math.abs(z)/w,2.3),.435)-1)*w;d=smax(d,y+.022,.012);d=smax(d,-.246-y-(x+.18)*.12,.014);return d};
   mesh(sculpt(fg,[-.255,-.27,-.055],[-.05,.0,.055],.0062,woodTint((x,y,z)=>y<-.07&&y>-.195&&Math.abs(z)>.018?2:0)),M.walnut,g);for(const s of[-1,1]){const m=mesh(cyl(.013,.013,.005,18),M.brass,g,-.137,-.062,s*.033);m.rotation.x=PI2;mesh(new T.TorusGeometry(.013,.0022,6,18),M.bright,g,-.137,-.062,s*.036)}
   for(const[x,y]of[[-.088,.09],[.135,-.04],[-.03,-.043]])for(const s of[-1,1])screw(g,x,y,s*.0275,.0075);{const l=sc(g,(x,y,z)=>rb(x,y,z,-.09,.035,.034,.02,.011,.008,.004),[-.12,.015,.02],[-.06,.055,.048],.005,M.steel)}
   const crane=new T.Group();crane.position.set(.035,CY-.09,0);g.add(crane);const cy=new T.Group();cy.position.set(0,.09,0);crane.add(cy);
   const fcy=(x,y,z)=>{let d=rodX(x,y,z,0,0,R,-.086,.086,.006);const a=Math.atan2(z,y),s=Math.PI/3,k=(a%s+s*1.5)%s-s/2,r=len(y,z),Y=Math.cos(k)*r,Z=Math.sin(k)*r,k2=((a+s/2)%s+s*1.5)%s-s/2,Y2=Math.cos(k2)*r,Z2=Math.sin(k2)*r;d=smax(d,-Math.max(len(Y-CH0,Z)-.0195,-9),.003);d=smax(d,-cap(x,Y2,Z2,-.012,.09,0,.12,.092,0,.023,.024),.006);d=smax(d,-rb(x,Y,Z,-.056,R,0,.011,.006,.0055,.002),.002);d=smax(d,-(Math.abs(x+.036)-.0012)-0*r>0&&r>R-.004?.002:-1,.001);return d};
-  mesh(sculpt(fcy,[-.1,-.088,-.088],[.1,.088,.088],.0052,steelTint(fcy,1.25)),M.steel,cy);for(let i=0;i<6;i++){const a=i*Math.PI/3,c=mesh(cyl(.0185,.0185,.08,12),M.void,cy,-.005,Math.cos(a)*CH0,Math.sin(a)*CH0,false);c.rotation.z=PI2}
+  mesh(sculpt(fcy,[-.1,-.088,-.088],[.1,.088,.088],.0052,steelTint(fcy,1.25)),Object.assign(M.steel.clone(),{roughness:.72,envMapIntensity:.7}),cy);for(let i=0;i<6;i++){const a=i*Math.PI/3,c=mesh(cyl(.0185,.0185,.08,12),M.void,cy,-.005,Math.cos(a)*CH0,Math.sin(a)*CH0,false);c.rotation.z=PI2}
   {const o=mesh(cyl(.011,.011,.23,14),M.bright,cy,.01,0,0);o.rotation.z=PI2;const st=mesh(cyl(.024,.024,.008,6),M.bright,cy,-.088,0,0);st.rotation.z=PI2;const dot=mesh(new T.SphereGeometry(.007,8,6),M.red,cy,-.07,Math.cos(Math.PI/6)*R,Math.sin(Math.PI/6)*R);dot.scale.x=1.4;const arm=mesh(box(.014,.09,.02),M.tube,crane,.098,.045,0);mesh(cyl(.012,.012,.03,12),M.tube,crane,.098,0,0).rotation.z=PI2}
   const ham=new T.Group();ham.position.set(-.108,.062,0);g.add(ham);{const f=(x,y,z)=>{let d=smin(cap(x,y,z,0,0,0,-.004,.07,0,.013,.012),cap(x,y,z,-.004,.075,0,-.052,.094,0,.011,.007),.012);d=smin(d,cap(x,y,z,-.052,.094,0,-.066,.088,0,.009,.006),.006);return smax(d,Math.abs(z)-.0095,.004)};sc(ham,f,[-.085,-.02,-.016],[.02,.115,.016],.0045,M.steel,(x,y,z,ao)=>{const b=ao*(x<-.035&&Math.sin(x*900)>.2?.35:.9);return[b,b*.96,b*.92]})}
   guard(g,[[.085,-.058],[.082,-.095],[.045,-.128],[-.005,-.132],[-.05,-.112],[-.078,-.07]],.006);const trg=new T.Group();trg.position.set(.012,-.052,0);g.add(trg);mesh(sculpt((x,y,z)=>hook(x,y,z,0,.062),[-.02,-.08,-.018],[.03,.015,.018],.0042,()=>[1,1,1]),M.bright,trg);
   GUN.rev={cut:.36,g,crane,cy,ham,trg,b1,lip,front:[lip,rib],flash:.67,my:BY,hit:mesh(box(1,.6,.34),new T.MeshBasicMaterial({visible:false}),g,.2,-.05,0,false),
-    grip:{ft:{id:'t',p:V(-.142,-.098,0),a:V(-.32,-.95,0),r:.045,n:V(.5,.05,-.86).normalize(),d:V(.86,-.2,.5),dz:.045,fix:{},tr:V(.012,-.094,.006),th:V(-.07,-.03,-.05)},trig:{id:'t',p:V(-.142,-.098,0),a:V(-.32,-.95,0),r:.045,n:V(.5,.05,-.86).normalize(),d:V(.86,-.2,.5),dz:.045,fix:{0:[.3,.75,.4,0]}},cup:{id:'c',p:V(-.13,-.14,-.0),a:V(-.32,-.95,0),r:.08,n:V(-.25,.1,.96).normalize(),d:V(.95,-.25,.25),dz:.06,fix:{t:[.25,.2,.1]}}}};
+    grip:{bar:{id:'b',p:V(.4,.078,0),a:V(1,0,0),r:.056,n:V(0,1,.15).normalize(),d:V(.1,0,-1).normalize(),dz:.05,fix:{}},ft:{id:'t',p:V(-.142,-.098,0),a:V(-.32,-.95,0),r:.045,n:V(.5,.05,-.86).normalize(),d:V(.86,-.2,.5),dz:.045,fix:{},tr:V(.012,-.094,.006),th:V(-.07,-.03,-.05)},trig:{id:'t',p:V(-.142,-.098,0),a:V(-.32,-.95,0),r:.045,n:V(.5,.05,-.86).normalize(),d:V(.86,-.2,.5),dz:.045,fix:{0:[.3,.75,.4,0]},th:V(-.09,-.06,.06)},cup:{id:'c',p:V(-.13,-.14,-.0),a:V(-.32,-.95,0),r:.08,n:V(-.25,.1,.96).normalize(),d:V(.95,-.25,.25),dz:.06,fix:{t:[.25,.2,.1]}}}};
 }
 GUN.rev.g.scale.setScalar(1.2);
 for(const k in GUN){GUN[k].g.visible=k==='shot';GUN[k].k=k;GUN[k].saw=false}
@@ -583,7 +583,7 @@ function supGrip(h){const g=gn();if(W0==='rev')return g.grip.cup;const p=g.pump.
 const GP={
  shot:{rest:[0,.05,0,1.5,1.24,0],load:[.02,.66,-1.2,-.95,.1,.1],dark:[-.5,.35,-4.1,.6,1.2,0],hold:[.27,1.5,2.28,-.12,PI2+.42,.2],pb:[.27,1.56,2.36,-.04,0,0],pp:[.07,.94,1.69,0,-PI2-.05,.67],look:[.2,1.52,2.3,-.85,PI2+.6,.1],
   bup:[.02,.66,-1.36,-.25,-.42,.3],bp:[-.34,1.0,-.72,-.12,-PI2+.2,.12],bb:[-.68,.42,-1.3,-.25,.85,.35],under:[-.1,-.75,-2.3,.2,.1,1.35],show:[-.12,.86,-1.5,-.2,.12,.3],cutb:[-.42,.1,-.66,0,.04,0],cutp:[-.44,.1,.32,0,.03,0]},
- rev:{rest:[.05,.05,.12,1.52,1.0,0],load:[-.08,.86,-1.2,.25,.2,-.95],dark:[-.5,.35,-4.1,.6,1.2,0],hold:[.32,1.42,1.9,-.1,PI2+.6,.4],pb:[.52,1.38,1.45,-.06,0,0],pp:[.42,1.5,1.8,0,-1.9,.33],look:[.12,1.62,2.2,-.55,PI2+.75,.25],
+ rev:{rest:[.05,.05,.12,1.52,1.0,0],load:[.02,.9,-1.2,.1,2.75,-.7],dark:[-.5,.35,-4.1,.6,1.2,0],hold:[.32,1.42,1.9,-.1,PI2+.6,.4],pb:[.52,1.38,1.45,-.06,0,0],pp:[.42,1.5,1.8,0,-1.9,.33],look:[.12,1.62,2.2,-.55,PI2+.75,.25],
   bup:[-.6,.86,-1.5,0,-1.15,.8],bp:[-.4,1.0,-.95,-.05,-PI2+.1,.06],bb:[-.62,.98,-2.0,.1,.85,.3],under:[-.5,-.8,-2.3,.2,.1,1.35],show:[-.42,.92,-1.45,0,.1,.12],cutb:[-.16,.055,-.72,1.52,.04,0],cutp:[-.16,.055,.3,1.52,.03,0]}};
 const lookQ=(p,t)=>Q().setFromRotationMatrix(new T.Matrix4().lookAt(p,t,V(0,1,0)));
 const FP={shot:{rest:[0,.05,-.42,-1.5,.12,0],bp:[-.27,.87,-1.62,-.06,-PI2+.1,.09],bup:[.02,.66,-1.5,-.25,-.42,.3],bb:[-.1,.72,-1.46,-.1,PI2-.06,.13]},rev:{bb:[-.62,.98,-2.12,.1,.85,.3],rest:[0,.05,-.4,1.52,.2,0],bp:[-.3,1.0,-1.42,-.05,-PI2+.08,.05]}};
@@ -1082,7 +1082,7 @@ if(document.fonts)document.fonts.load('800 58px Handjet','БОЕВОЙ').then(()
 /* ---------- Движение и камера ---------- */
 const tw=new Set();
 function tween(ms,fn){return new Promise(r=>{const t={s:performance.now(),ms,fn,end(){clearTimeout(t.id);if(tw.delete(t)){fn(1);r()}}};tw.add(t);t.id=setTimeout(t.end,leaveQ?0:ms)})}
-const CAMS=()=>({nailp:[.35,1.5,2.35,0,.2,.45],nailb:[.35,1.25,.85,0,.3,-1.2],bj:[0,1.98,3.2,0,.3,-.42],bjd:[0,1.8,2.55,0,.24,-.85],bjp:[0,1.25,2.75,0,.5,-.6],bjb:[.6,1.25,1.75,0,.6,-1.7],bjx:[0,.95,2.35,0,.5,0],maw:[.42,1.2,1.35,0,1.22,-2.2],seat:[0,2.02,3.1,0,.24,-.95],shells:[0,1.15,1.15,0,.26,-.8],title:H<480?[-.1,.86,.98,-.02,.79,-.8]:[.1,1.02,1.55,.2,.84,-.8],tvset:H<480?[-.59,.75,.63,-.65,.745,-.5]:[-.56,.79,.83,-.64,.76,-.5],face:[0,1.5,1.7,0,.8,-2],bjbn:[.12,1.5,2.35,0,.72,-1.5],bjf:[.1,1.42,.75,0,.86,-2.4],rake:[0,1.9,2.9,-.3,.2,-.6],barrel:[.42,1.95,1.95,-.08,.8,-1.4],feed:[.22,1.08,.55,.03,.42,-1.02],drum:[.1,1.06,-.32,-.05,.8,-1.2],deal:[0,1.72,2.55,0,.26,-1],join:[.75,1.05,.62,.22,.08,-.62],sawb:[.95,.72,.2,.26,.1,-.72],sawp:[.78,.98,1.25,.22,.06,.25],aim:[0,1.98,3.1,0,.72,-2],bench:[.15,1.35,1.15,-.05,.66,-1.5],spin:[-.02,1.18,.42,-.34,.8,-1.4],back:[.25,2.1,3.5,.6,3.4,-1],floor:[-.6,.3,1.75,.15,.62,-2.3],look:[0,1.95,3,0,.75,-.8]});
+const CAMS=()=>({nailp:[.35,1.5,2.35,0,.2,.45],nailb:[.35,1.25,.85,0,.3,-1.2],bj:[0,1.98,3.2,0,.3,-.42],bjd:[0,1.8,2.55,0,.24,-.85],bjp:[0,1.25,2.75,0,.5,-.6],bjb:[.6,1.25,1.75,0,.6,-1.7],bjx:[0,.95,2.35,0,.5,0],maw:[.42,1.2,1.35,0,1.22,-2.2],seat:[0,2.02,3.1,0,.24,-.95],shells:[0,1.15,1.15,0,.26,-.8],title:H<480?[-.1,.86,.98,-.02,.79,-.8]:[.1,1.02,1.55,.2,.84,-.8],tvset:H<480?[-.59,.75,.63,-.65,.745,-.5]:[-.56,.79,.83,-.64,.76,-.5],face:[0,1.5,1.7,0,.8,-2],bjbn:[.12,1.5,2.35,0,.72,-1.5],bjf:[.1,1.42,.75,0,.86,-2.4],rake:[0,1.9,2.9,-.3,.2,-.6],barrel:[.42,1.95,1.95,-.08,.8,-1.4],feed:[.22,1.08,.55,.03,.42,-1.02],drum:[.24,1.3,-.2,.02,.94,-1.2],feedr:[.3,1.32,.42,.08,.62,-1.05],deal:[0,1.72,2.55,0,.26,-1],join:[.75,1.05,.62,.22,.08,-.62],sawb:[.95,.72,.2,.26,.1,-.72],sawp:[.78,.98,1.25,.22,.06,.25],aim:[0,1.98,3.1,0,.72,-2],bench:[.15,1.35,1.15,-.05,.66,-1.5],spin:[-.02,1.18,.42,-.34,.8,-1.4],back:[.25,2.1,3.5,.6,3.4,-1],floor:[-.6,.3,1.75,.15,.62,-2.3],look:[0,1.95,3,0,.75,-.8]});
 const handL=new T.PointLight(0xffc8a4,0,2.8);scene.add(handL);
 let shot='title',camK=3.6;const cp=V(0,1.7,2.8),cl=V(0,.4,-1.1),tmp=V(0,0,0);
 fx.eat=0;fx.run=0;fx.roll=0;fx.hb=0;fx.lean=0;fx.hide=0;fx.open=0;
@@ -1095,7 +1095,7 @@ function carry(h,o){h.load=o&&{o,q:isq(h.Q).multiply(o.quaternion),p:o.position.
 
 /* ---------- Кто держит оружие ---------- */
 let holder=null;const slow=w=>NET&&!JF&&w==='b';
-function grip(w,k,first){if(w==='p')return;const[R,L]=pairs[w],g=gn(),self=k===w+w,sh=W0==='shot';if(first||self&&sh)R.hold(g.g,self&&sh?g.grip.self:slow(w)?g.grip.ft:g.grip.trig,first?(slow(w)?640:240):320,.03);
+function grip(w,k,first){if(w==='p')return;const[R,L]=pairs[w],g=gn(),self=k===w+w,sh=W0==='shot';if(first||self&&sh)R.hold(g.g,!sh&&k==='load'?g.grip.bar:self&&sh?g.grip.self:slow(w)?g.grip.ft:g.grip.trig,first?(slow(w)?640:240):320,.03);
   const two=sh||k==='pb',mode_=two?(self?'m':'s'):'';if(!first&&L.sup===mode_)return;L.sup=mode_;if(two)L.hold(g.g,self&&sh?g.grip.muz:supGrip,first?(slow(w)?700:330):360,.05);else goHome(L,360)}
 function take(w,k,ms=430,arc=.1){
   if(holder!==w){holder=w;grip(w,k,true);if(slow(w))ms+=200;play('grab',{v:.5,at:slow(w)?.62:.16});gunGo(k,ms,arc);const dl=w==='p'?0:slow(w)?720:190;GR.t0+=dl;return sleep(ms+dl)}
@@ -1106,8 +1106,8 @@ async function layDown(ms=430){const w=holder;GR.sway=0;if(slow(w))ms=860;gunGo(
 
 /* ---------- Патроны ---------- */
 const spent=[];
-function toss(live,fired){
-  const g=gn(),s=shellMesh(live),i=spent.length;spent.push(s);const from=g.g.localToWorld(W0==='shot'?V(.02,.03,.06):V(.03,.05,.12)),to=V(.745+i*.09,.045,.02),up=rf(.5,.7),k=pickOf([-1,1])*rf(14,20);
+function toss(live,fired,fr){
+  const g=gn(),s=shellMesh(live),i=spent.length;spent.push(s);const from=fr||g.g.localToWorld(W0==='shot'?V(.02,.03,.06):V(.03,.05,.12)),to=V(.745+i*.09,.045,.02),up=rf(.5,.7),k=pickOf([-1,1])*rf(14,20);
   s.position.copy(from);if(fired)puff(from,V(0,.8,.3),4,{s:.1,g:.6,life:1.3,o:.7});play('casing1|casing2',{v:.5,at:.29,p:to});play('casing1|casing2',{v:.16,at:.43,p:to});
   tween(500,t=>{const a=t<.6?t/.6:1,b=t<.6?0:(t-.6)/.4;s.position.lerpVectors(from,to,t<.6?a*.86:.86+.14*ezout(b));s.position.y=mix(from.y,to.y,a*a)+Math.sin(a*Math.PI)*up+(b?Math.abs(Math.sin(b*Math.PI*2))*(1-b)*.13:0);s.rotation.set(PI2*ezout(t),0,(1-ezout(t))*k)});
 }
@@ -1116,7 +1116,8 @@ function clearSpent(){if(cutPc){const c=cutPc,x=c.position.x;cutPc=null;play('sl
 /* ---------- Механика оружия ---------- */
 async function rack(ej){const g=GUN.shot,p=g.pump,x=.5;play('pumpback',{v:.9});kick(.35,-.7);await tween(120,t=>{p.position.x=x-.15*ezout(t);g.bolt.position.x=.025-.1*ezout(t)});if(ej)ej();await sleep(75);play('pumpfwd',{v:.9});kick(-.35,.9);await tween(110,t=>{p.position.x=x-.15*(1-ezin(t));g.bolt.position.x=.025-.1*(1-ezin(t))})}
 async function cock(){const g=GUN.rev,a=g.cy.rotation.x,R=pairs[holder||'p'][0];const pz=R.pose;R.pose={f:pz.f,t:[-.2,.15,.1]};await sleep(110);play('hammer',{v:1});kick(0,-.5);await tween(330,t=>{const e=ezio(t);g.ham.rotation.z=.72*e;g.trg.rotation.z=.12*e;g.cy.rotation.x=a+Math.PI/3*e});R.pose=pz}
-const crane=(on,ms=260)=>{const c=GUN.rev.crane,a=c.rotation.x;play('gate',{v:.6,r:on?1:1.25});return tween(ms,t=>{c.rotation.x=mix(a,on?1.75:0,ezout(t))})};
+// барабан откидывается наружу и выходит из рамки: у Костоглота от ладони, у игрока к глазам
+const crane=(on,ms=260)=>{const c=GUN.rev.crane,a=c.rotation.x,z=c.position.z,s=on?holder==='b'?-1:1:0;play('gate',{v:.6,r:on?1:1.25});return tween(ms,t=>{const e=ezout(t);c.rotation.x=mix(a,s*(GR.key==='bup'?1.2:1.5),e);c.position.z=mix(z,s*.026,e)})};
 function spinCyl(ms=1100){const c=GUN.rev.cy,a=c.rotation.x,n=Math.PI*2*8+Math.PI/3*rnd(6);play('spin',{v:.9});return tween(ms,t=>{c.rotation.x=a+n*(1-Math.pow(1-t,2.6))})}
 let cutPc=null;
 function sawn(on){
@@ -1409,16 +1410,16 @@ const draw=()=>{const id=gpick(IDS);return id==='heart'&&gr()<.5?gpick(IDS):id};
 async function load(){
   const R=ROUNDS[G.round],next=G.loads%2?'rev':'shot';G.loads++;G.p.chain=G.b.chain=G.p.nail=G.b.nail=false;chains.p.visible=chains.b.visible=false;G.pk=G.bk=false;G.turn=!NET||(G.loads>>1&1)===(NET.host?0:1)?'p':'b';G.sh=[];hover=null;clearSpent();say('…');shot='shells';if(NET)judge(true);const first=G.loads===1;for(const w of['p','b'])await nailsUp(w);if(first)talk(NET?'j_start':'m_start');if(first||G.newR){speak(['h_r'+(G.round+1)]);G.newR=0}
   let n,live;if(next==='rev'){n=6;live=2+gr(G.round?3:2)}else{n=2+gr(R.max-1);live=Math.min(n-1,Math.max(1,Math.round(n*(.35+.3*gr()))))}
-  if(next!==W0||gn().saw){shot='bench';await swapGun(next);shot='shells'}await take('b','load',420,.05);goHome(HR,300);HR.sup='';
+  if(next!==W0||gn().saw){shot='bench';await swapGun(next);if(next==='rev')await layDown(420);shot='shells'}await take('b','load',420,.05);goHome(HR,300);HR.sup='';
   G.w=next;G.dmg=1;ui();const g=gn(),rev=next==='rev';HR.go(HR.rest,HP.rest,260,.1);if(rev)crane(true);
   const show=Array.from({length:rev?live:n},(_,i)=>i<live),ord=Array.from({length:n},(_,i)=>i<live);for(let i=n-1;i>0;i--){const j=gr(i+1);[ord[i],ord[j]]=[ord[j],ord[i]]}
   const ms=show.map((l,i)=>{const s=shellMesh(l);s.position.set((i-(show.length-1)/2)*(rev?.2:.17)+.08,2,JF?-.2:-.56);if(JF)JG.add(s);s.b=rev?axisQ(V(-1,0,rf(-.12,.12)),V(0,0,1)):Q();if(rev)s.h=.045;s.visible=false;return s});
   for(const s of ms){s.visible=true;const y=s.h;play('casing1|casing2',{v:.5,r:.9,at:.12});tween(300,t=>{s.position.y=y+(t<.42?(1-Math.pow(t/.42,2))*1.7:Math.abs(Math.sin((t-.42)/.58*Math.PI*2))*(1-t)*.15);s.quaternion.copy(s.b).multiply(eul(rev?(1-t)*(1-t)*Math.sin(t*22)*.3:0,rev?(1-t)*5:0,rev?0:(1-t)*(1-t)*Math.sin(t*22)*.4))});await sleep(75)}
   const said=speak(rev?['h_rev','h_l'+live,'h_e'+(n-live)]:['h_shot','h_l'+live,'h_b'+(n-live)]);
   say(rev?`Револьвер. Патронов: ${live}, пустых гнёзд: ${n-live}.`:`Дробовик. Боевых: ${live}, холостых: ${n-live}.`);await Promise.all([said,sleep(1000+show.length*90)]);say(rev?'Барабан крутят вслепую.':'Патроны ложатся вслепую.');bark('m_load',.35);
-  shot='feed';const st=Math.min(1,4.6/show.length);if(rev)GUN.rev.cy.rotation.x=0;for(let i=0;i<ms.length;i++)await feed(ms[i],Math.max(.48,(i?st:1)*.74));
-  if(rev){ // ладонь бьёт по барабану, он крутится на виду, потом защёлкивается в рамку
-    shot='drum';const at=u=>{const c=LW(GUN.rev.cy,V(0,0,0));return c.add(V(.12-.05*u,.17-.27*u,.1))},q=basis(V(-.75,-.35,-.5).normalize(),V(-.2,-.8,.5).normalize());let u=0;await HR.go(()=>({P:at(u),Q:q}),HP.open,300,.08);tween(190,t=>{u=ezin(t)});await sleep(90);const sp=spinCyl(1250);await sleep(150);goHome(HR,420);await sp;await sleep(120);kick(0,-1.2,-2.2);await sleep(110);await crane(false,150);kick(0,1.6,1);for(const q of GUN.rev.cy.children.filter(q=>q.round))GUN.rev.cy.remove(q)}
+  shot=rev?'feedr':'feed';const st=Math.min(1,4.6/show.length);if(rev)GUN.rev.cy.rotation.x=0;for(let i=0;i<ms.length;i++)await(rev?feedR(ms[i],Math.max(.7,(i?st:1)*.86),!i):feed(ms[i],Math.max(.48,(i?st:1)*.74)));
+  if(rev){ // палец раскручивает барабан и им же защёлкивает в рамку
+    shot='drum';await spinBy(HR);await shutBy(HR);for(const q of GUN.rev.cy.children.filter(q=>q.round))GUN.rev.cy.remove(q)}
   else{await HR.hold(g.g,supGrip,240);await rack()}
   G.sh=ord.map(l=>({l,o:l}));shot='seat';await layDown(480);await sleep(160);await dealAll(R.cards);ui();await sleep(420);
 }
@@ -1450,7 +1451,7 @@ async function useCard(w,i){
   if(id==='nail'){if(!mine)bark('m_nail');await nailsDown(other(w));en.nail=true;say(mine?'Карты Костоглота прибиты. На один ход.':'Твои карты прибиты на один ход.')}
   if(id==='saw'){if(!mine)bark('m_saw');await sawing(w);G.dmg=2;ui();say(mine?'Ствол спилен. Следующий выстрел бьёт вдвое.':'Костоглот спилил ствол. Урон двойной.');shot='seat';await layDown(420)}
   if(id==='chain'){en.chain=true;chainFx(other(w),true);await sleep(700);say(mine?'Костоглот скован и пропустит ход.':'Цепь на твоих руках: пропустишь ход.');if(!yell('p_chain',other(w),.65,.1))bark(mine?'m_chained':'m_chain',.7)}
-  if(id==='eject'){await take(w,look,420);dropShell();if(rev){await crane(true,200);if(cur.l)toss(cur.l);const a=g.cy.rotation.x;play('hammer',{v:.6});await tween(180,t=>{g.cy.rotation.x=a+Math.PI/3*t});await crane(false,150);say(cur.l?'Боевой выпал на стол.':'Пустое гнездо пропущено.')}else{await rack(()=>toss(cur.l));say(`Вылетел ${kind(cur.l)}.`)}await layDown(420)}
+  if(id==='eject'){await take(w,rev&&!mine?'load':look,420);dropShell();if(rev&&!mine){await crane(true,220);await pluck(HR,cur.l);say(cur.l?'Боевой выпал на стол.':'Пустое гнездо пропущено.')}else if(rev){await crane(true,200);if(cur.l)toss(cur.l);const a=g.cy.rotation.x;play('hammer',{v:.6});await tween(180,t=>{g.cy.rotation.x=a+Math.PI/3*t});await crane(false,150);say(cur.l?'Боевой выпал на стол.':'Пустое гнездо пропущено.')}else{await rack(()=>toss(cur.l));say(`Вылетел ${kind(cur.l)}.`)}await layDown(420)}
   if(id==='flip'){play('whisper',{v:.9});play('chainoff',{v:.3,r:.6});gunGo('rest',1150,.62);fx.flick=.35;await tween(1150,t=>{GR.flip=ezio(t)*Math.PI*4});GR.flip=0;play('putdown',{v:.7});punch(0,1.2);cur.l=!cur.l;cur.f=!cur.f;say('Патрон вывернулся наизнанку.')}
   if(id==='thief'){const k=gr(en.cards.length),s=en.cards.splice(k,1)[0],v=view[other(w)].splice(k,1)[0],h=v.position.x<0?HL:HR;me.cards.push(s);const ow=yell('p_stole',other(w),.7,.5);
     if(mine||NET){const[sx,sz]=SLOT[w][view[w].length],a=v.position.clone();play('whisper',{v:.8});play('card7',{v:.6,r:.6});await tween(620,t=>{const e=t*t*(1.6-.6*t);v.position.set(mix(a.x,sx,e)+Math.sin(t*9)*.03*(1-t),.014,mix(a.z,sz,e));v.rotation.y=Math.sin(t*7)*.25*(1-t);});play('putdown',{v:.8});punch(0,1.3);v.lift=0;view[w].push(v);say(mine?`Украдена карта «${CARDS[s].n}».`:`Соперник стащил у тебя «${CARDS[s].n}».`);if(NET&&!ow)bark(mine?'j_steal':'j_stolen',.7)}
@@ -1638,7 +1639,7 @@ async function twirl(n,ms,last=n>0&&ms<1200){
 /* смена оружия: одно уходит под край стола, другое достаётся оттуда же */
 async function swapGun(next){
   await take('b','load',420,.06);goHome(HR,420);HL.sup='';HR.sup='';play('grab',{v:.4});await gunGo('under',620,.2);play('putdown',{v:.8,r:.8});play('casing1',{v:.25,at:.12,r:.7});await sleep(170);
-  G.dmg=1;setW(next);sawn(false);GUN.rev.crane.rotation.x=0;GUN.rev.ham.rotation.z=0;gunSet('under');gunUpdate(performance.now(),.016);holder='b';HL.hold(gn().g,gn().grip.trig,1,0);
+  G.dmg=1;setW(next);sawn(false);GUN.rev.crane.rotation.x=GUN.rev.crane.position.z=0;GUN.rev.ham.rotation.z=0;gunSet('under');gunUpdate(performance.now(),.016);holder='b';HL.hold(gn().g,gn().grip.trig,1,0);
   play('gate',{v:.35,r:.7});await sleep(300);play('grab',{v:.8});await gunGo('show',620,.12);
   if(next==='rev'){shot='spin';bark('m_spin',.8);await twirl(calm?1:5,calm?700:980,calm);await twirl(calm?0:-3,600,true);kick(0,2.5);await sleep(160);
   }else{await HR.hold(gn().g,supGrip,300,.1);await sleep(60);await rack();await sleep(120)}
@@ -1781,6 +1782,53 @@ async function sawing(w){
 function holdAt(h,obj,s){const R=s.r*obj.scale.x/h.s,tq=basis(s.d,s.n);if(!s.pose){const Ai=s.a.clone().applyQuaternion(isq(tq));Ai.x*=h.m;s.off=V(0,-(R+.024),s.dz);s.pose=h.grasp(s.off.clone(),Ai.normalize(),R,s.fix)}h.pose=s.pose;const q=obj.quaternion.clone().multiply(tq);return{P:LW(obj,s.p.clone()).sub(s.off.clone().multiplyScalar(h.s).applyQuaternion(q)),Q:q}}
 const sawGrip={p:V(0,-.03,.33),a:V(0,.93,.36).normalize(),r:.034,n:V(1,0,0),d:V(0,-.36,-.93).normalize(),dz:.04,fix:{0:[.5,.75,.4,0]}};
 
+/* ---------- Барабан револьвера: левая держит за ствол, правая работает с барабаном сзади и снаружи ---------- */
+const DG=Math.PI/180,BUG2=tripod('bv',.029,-.05),
+  PSH={f:[[.12,.3,.2,0],[1.25,1.5,.9,0],[1.3,1.5,.95,0],[1.3,1.5,.95,0]],t:[-.3,.1,.1]},
+  SWP={f:[[.08,.22,.18,0],[1.25,1.5,.9,0],[1.3,1.5,.95,0],[1.3,1.5,.95,0]],t:[-.3,.1,.1]};
+// конец указательного: m=1 подушечка, m>1 вместе с когтем
+const fgTip=(h,pose,m)=>{const L=h.L[0],a=pose.f[0],o=V(-.078,.002,.094);let s=0;L.forEach((l,k)=>{s+=a[k];const q=k===2?m:1;o.z+=Math.cos(s)*l*q;o.y-=Math.sin(s)*l*q});o.multiplyScalar(h.s);o.x*=h.m;return o};
+// палец ставится концом в точку X; A: угол вокруг оси ствола, B: наклон к стволу
+function fingerOn(h,pose,m,X,A,B){const tp=fgTip(h,pose,m),cb=Math.cos(B),sb=Math.sin(B);return()=>{const a=A(),q=WQ(gn().g).multiply(basis(V(sb,Math.cos(a)*cb,Math.sin(a)*cb),V(0,Math.sin(a),-Math.cos(a))));return{P:X().sub(tp.clone().applyQuaternion(q)),Q:q}}}
+const chamb=x=>LW(GUN.rev.crane,V(x,.137,0)),barX=()=>V(1,0,0).applyQuaternion(WQ(GUN.rev.g)),chQ=()=>axisQ(barX(),V(0,Math.cos(221*DG),Math.sin(221*DG)).applyQuaternion(WQ(GUN.rev.g)));
+async function feedR(s,k,first){
+  const cy=GUN.rev.cy;let near=false;const G2=()=>near?BUG2:BUG;
+  if(!first){const e=LW(GUN.rev.g,V(-.62,.1,-.2)).add(V(.22,.0,.1));handVia(HR,[e,s.position.clone().add(V(.2,.5,-.12))],HR.Q.clone(),HP.open,230*k);await sleep(230*k)}
+  await HR.hold(s,G2,(first?380:250)*k,first?.13:.04);play('card4',{v:.22});await sleep(90*k);
+  const a=s.position.clone(),aq=s.quaternion.clone(),z0=s.scale.x;
+  // подъём дугой справа, потом строго вдоль оси гнезда
+  await tween(520*k,t=>{const e=ezio(t),b=chamb(-.27),c=chamb(-.66).add(V(.1,.02,.12)),i=1-e;s.position.set(0,0,0).addScaledVector(a,i*i).addScaledVector(c,2*i*e).addScaledVector(b,e*e);T.Quaternion.slerp(aq,chQ(),s.quaternion,step(.1,.85,t));s.scale.setScalar(mix(z0,.82,step(.1,.5,t)));if(!near&&t>.52)near=true});
+  await tween(130*k,t=>{s.position.copy(chamb(mix(-.27,-.145,ezio(t))));s.quaternion.copy(chQ())});
+  // отпустил: патрон съезжает в гнездо сам, палец дожимает
+  play('dry',{v:.2,r:1.6});const up=barX().multiplyScalar(-.1);release(HR,REL,up);await sleep(60*k);
+  await tween(120,t=>{s.position.copy(chamb(mix(-.145,-.08,t*t)));s.quaternion.copy(chQ())});play('bullet1|bullet2',{v:.55,r:1.2});
+  let u=0;const base=()=>LW(s,V(0,-.0535,0));await HR.go(fingerOn(HR,PSH,1.36,()=>base().addScaledVector(barX(),-.004-.05*(1-u)),()=>235*DG,30*DG),PSH,190*k,.02);
+  await tween(60,t=>{u=t});await tween(80,t=>{s.position.copy(chamb(mix(-.08,-.051,ezio(t))))});
+  play('bullet1|bullet2',{v:1});kick(0,rf(.3,.7),rf(-.4,.4));hs.vp+=rf(-1,1.5);
+  cy.updateMatrixWorld(true);cy.attach(s);s.round=true;const r=cy.rotation.x;play('dry',{v:.25,r:1.3});await tween(150*k,t=>{cy.rotation.x=r-Math.PI/3*ezio(t)});
+}
+// палец на ободе: f угол касания, o зазор
+const drumH={f:-35*DG,o:.1};
+const onRim=h=>fingerOn(h,SWP,1,()=>{const g=GUN.rev.g,c=g.worldToLocal(GUN.rev.cy.getWorldPosition(V(0,0,0))),r=.077+drumH.o/1.2;c.x-=.03;c.y+=Math.cos(drumH.f)*r;c.z+=Math.sin(drumH.f)*r;return LW(g,c)},()=>mix(250,205,(-35*DG-drumH.f)/(75*DG))*DG,25*DG);
+const RIMo=.02;
+// рука заходит со стороны рукояти сверху, а не сквозь рамку
+async function drumIn(h,ms=300){if(h.P.y>.8)return;const g=GUN.rev.g,e=LW(g,V(-.6,.12,-.3)).add(V(.12,.12,.06)),m=h.P.clone().lerp(e,.5).add(V(.34,.1,.12));await handVia(h,[m,e],h.Q.clone(),HP.open,ms)}
+async function rimGo(h,ms=300){drumH.f=-35*DG;drumH.o=.11;await h.go(onRim(h),SWP,ms,.06)}
+const rimTo=(o,ms,f)=>{const a=drumH.o,b=drumH.f;return tween(ms,t=>{const e=ezio(t);drumH.o=mix(a,o,e);if(f!=null)drumH.f=mix(b,f,e)})};
+async function rimSw(ms,to=-110,ez=t=>t*t){const c=GUN.rev.cy,r=c.rotation.x,a=drumH.f,b=to*DG;await tween(ms,t=>{drumH.f=mix(a,b,ez(t));c.rotation.x=r+drumH.f-a})}
+// два толчка пальцем, потом барабан докручивается сам
+async function spinBy(h,ms=1450){
+  const c=GUN.rev.cy;await drumIn(h);await rimGo(h);await rimTo(RIMo,90);
+  if(!calm){await rimSw(120);play('spin',{v:.45,r:.85});let on=true;const r=c.rotation.x,v=.0218;tween(700,t=>{if(on)c.rotation.x=r-v*700*(t-.36*t*t)});await rimTo(.12,90,-125*DG);await rimTo(.12,190,-35*DG);await rimTo(RIMo,60);on=false}
+  await rimSw(90);play('spin',{v:.9});kick(0,.5,.8);const a=c.rotation.x,K=Math.PI/3,n=a-Math.round((a-Math.PI*2*(calm?1:5))/K)*K+K*rnd(6),p=tween(ms,t=>{c.rotation.x=a-n*(1-Math.pow(1-t,2.6))});await rimTo(.13,130,-120*DG);await rimTo(.1,300,-60*DG);await p}
+// крючком пальца затягивает барабан в рамку
+async function shutBy(h){await rimTo(RIMo,120,-92*DG);kick(0,-.8,-1.4);const cl=crane(false,190);await sleep(75);await rimTo(.2,130,-100*DG);await cl;kick(0,1.6,1);punch(0,.5);const p=h.P.clone(),k=await handVia(h,[p.clone().add(V(.24,.05,.3)),V(.9,.66,-1.02)],eul(.12,-.16,.1),HP.open,300);goHome(h,260)}
+// выбросить верхний патрон: выталкиватель, щепоть, бросок
+async function pluck(h,live){
+  if(live){const s=shellMesh(live);if(JF)JG.add(s);let x=-.051;const put=()=>{s.position.copy(chamb(x));s.quaternion.copy(chQ())};s.scale.setScalar(.82);put();await drumIn(h);play('hammer',{v:.5,r:1.3});kick(0,1.2);await tween(110,t=>{x=mix(-.051,-.125,ezout(t));put()});
+    await h.hold(s,BUG2,330,.06);play('card4',{v:.2});await tween(200,t=>{x=mix(-.125,-.4,ezio(t));put();s.scale.setScalar(mix(.82,1.3,t))});const p=FW(s.position);release(h,REL,V(0,.04,.05));s.parent.remove(s);toss(live,false,p);await sleep(120)}
+  await drumIn(h);await rimGo(h,live?260:320);await rimTo(RIMo,80);play('dry',{v:.4,r:1.2});await rimSw(190,-95,ezio);await shutBy(h)}
+
 /* ---------- Новые карты: пилюля, кукла, гвозди, костёр ---------- */
 const PIG={...tripod('pi',.034,0),id:'pi'};
 function pillMesh(){const g=new T.Group();mesh(cyl(.034,.034,.07,12),M.red,g,0,.035,0);mesh(cyl(.034,.034,.07,12),M.bone,g,0,-.035,0);mesh(new T.SphereGeometry(.034,12,8),M.red,g,0,.07,0);mesh(new T.SphereGeometry(.034,12,8),M.bone,g,0,-.07,0);scene.add(g);return g}
@@ -1873,7 +1921,7 @@ async function nailsUp(w){const g=nailM[w];if(!g.visible)return;const L=[...g.ch
 // чужой огонь: карту поднимает жаром со стола, поворачивает к тебе, и она сгорает
 async function burnFlat(c,i){await sleep(i*260);c.from=null;const a=c.position.clone(),r=c.rotation.clone(),z=V(a.x*.94,a.y+.42,a.z-.05),d=cam.position.clone().sub(z),x1=Math.atan2(d.z,d.y)*.92;play('cardup',{v:.5,r:.8});
   await tween(480,t=>{const e=ezio(t);c.position.lerpVectors(a,z,e);c.rotation.set(mix(r.x,x1,e),r.y*(1-e)+Math.sin(t*Math.PI)*.12*(i?1:-1),mix(r.z,0,e)+Math.sin(t*9)*.05*e)});await ignite(c,{ms:1450,rise:.16,wait:.72});scene.remove(c)}
-async function shake(w){const g=gn(),rev=W0==='rev';await take(w,w==='p'?'look':'bup',440);if(rev){await crane(true,200);await spinCyl(1100);await crane(false,150);kick(0,1.4)}else for(let i=0;i<6;i++){kick(rf(-1.6,1.6),rf(1.5,3)*(i%2?1:-1),rf(-3,3));play('shell1|shell2|shell3|bullet1',{v:.7,r:rf(.8,1.3)});if(w==='b'){hs.vp+=rf(-2,2)}await sleep(130)}await layDown(420)}
+async function shake(w){const g=gn(),rev=W0==='rev';await take(w,w==='p'?'look':rev?'load':'bup',440);if(rev&&w==='b'){await crane(true,220);await spinBy(HR,1200);await shutBy(HR)}else if(rev){await crane(true,200);await spinCyl(1100);await crane(false,150);kick(0,1.4)}else for(let i=0;i<6;i++){kick(rf(-1.6,1.6),rf(1.5,3)*(i%2?1:-1),rf(-3,3));play('shell1|shell2|shell3|bullet1',{v:.7,r:rf(.8,1.3)});if(w==='b'){hs.vp+=rf(-2,2)}await sleep(130)}await layDown(420)}
 
 /* ---------- Огонь: карта занимается с угла, край тлеет, бумага чернеет и скручивается, вверх идут языки пламени, искры и пепел ---------- */
 const FN=128,fnA=new Float32Array(FN*FN),fnB=new Float32Array(FN*FN);
