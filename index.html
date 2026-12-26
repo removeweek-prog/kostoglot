@@ -24,6 +24,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 button:hover{color:#fff}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#cover{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .18s;z-index:50}#cover.on{opacity:1;pointer-events:auto}
+#quit.sure{color:#ff6a55}
 #tools{position:absolute;top:8px;right:8px;display:flex;color:var(--dim)}
 #hud{position:absolute;top:12px;left:16px;display:none;font-size:22px;color:#8fd08a;line-height:1.15}
 .box #hud,.low #hud{display:block}
@@ -67,10 +69,10 @@ h1{font:400 clamp(44px,9.5cqw,104px)/.9 var(--ser);text-transform:uppercase;marg
 </head>
 <body>
 <div id="stage">
-<canvas id="c" aria-label="Стол в тёмной комнате. Из черноты смотрит рогатый череп Костоглота"></canvas>
+<div id="cover"></div><canvas id="c" aria-label="Стол в тёмной комнате. Из черноты смотрит рогатый череп Костоглота"></canvas>
 <div id="game" hidden>
   <div id="hud" aria-hidden="true"></div>
-  <div id="tools"><button id="snd">настройки</button><button id="help">правила</button></div>
+  <div id="tools"><button id="snd">настройки</button><button id="help">правила</button><button id="quit">выйти</button></div>
   <div id="foot">
     <div id="aim"><button id="self">в себя</button><button id="foeb">в него</button></div>
     <div id="bjb" hidden><button id="hit">ещё</button><button id="stand">хватит</button><button id="dbl">удвоить</button></div>
@@ -102,7 +104,8 @@ const SET={vol:10,vox:10,sfx:10,bg:10,br:5,sh:!matchMedia('(prefers-reduced-moti
 try{const s=JSON.parse(localStorage.getItem('kostoglot-set')||'{}');for(const k in SET)if(typeof s[k]===typeof SET[k])SET[k]=typeof s[k]==='number'?Math.min(10,Math.max(0,Math.round(s[k])))||0:s[k]}catch(e){}
 let calm=!SET.sh,mnK=0;
 const rnd=n=>Math.floor(Math.random()*n),rf=(a,b)=>a+Math.random()*(b-a),pickOf=a=>a[rnd(a.length)];
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// выход из игры: всё, что ждёт, дожидается сразу
+let leaveQ=0,leftT=0;const slp=new Set(),sleep=ms=>new Promise(r=>{const o={end(){clearTimeout(o.id);if(slp.delete(o))r()}};slp.add(o);o.id=setTimeout(o.end,leaveQ?0:ms)});
 let NET=null,JF=false;const gr=n=>{const v=NET&&NET.r?NET.r():Math.random();return n===undefined?v:Math.floor(v*n)},gpick=a=>a[gr(a.length)];
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,step=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
 
@@ -163,7 +166,7 @@ function graph(){
     ac=new(window.AudioContext||window.webkitAudioContext)();LP={};lastT=-1;{const p=ac.state!=='running'&&ac.resume();if(p)p.catch(()=>{})}
     {const q=ac.createBufferSource();q.buffer=ac.createBuffer(1,1,ac.sampleRate);q.connect(ac.destination);q.start()}
     ear=ac.createBiquadFilter();ear.type='lowpass';ear.frequency.value=19000;const lim=ac.createDynamicsCompressor();lim.threshold.value=-9;lim.ratio.value=9;lim.attack.value=.002;lim.release.value=.16;
-    master=ac.createGain();master.connect(ear);sB=ac.createGain();sB.connect(master);bgB=ac.createGain();bgB.connect(master);vOut=ac.createGain();vOut.connect(master);vWet=ac.createGain();movers.length=0;n3=0;ear.connect(lim);lim.connect(ac.destination);mouth=ac.createGain();mouth.connect(lim);
+    master=ac.createGain();master.connect(ear);dkB=ac.createGain();dkB.connect(master);sB=ac.createGain();sB.connect(dkB);bgB=ac.createGain();bgB.connect(dkB);vOut=ac.createGain();vOut.connect(master);vWet=ac.createGain();movers.length=0;n3=0;ear.connect(lim);lim.connect(ac.destination);mouth=ac.createGain();mouth.connect(lim);
     if(!irB||irB.sampleRate!==ac.sampleRate)irB=roomIR(ac.sampleRate);
     echo=ac.createConvolver();echo.buffer=irB;const eg=ac.createGain();eg.gain.value=ECHO;echo.connect(eg);eg.connect(master);
     // отзвук бетонного подвала: крик и выстрел возвращаются от дальних стен, слева и справа по очереди
@@ -205,7 +208,7 @@ function tapBufs(){for(let k=0;k<4;k++){const sr=ac.sampleRate,n=sr*.13|0,b=ac.c
 function fingerTap(h,i){play('tap'+(4-i),{v:[.15,.13,.12,.17][i]*rf(.75,1.1)*(vWho?.6:1),r:rf(.94,1.07),wet:.3,p:FW(h.P)})}
 const setGain=()=>{const k=Math.pow(SET.vol/10,1.6);master.gain.value=mouth.gain.value=.9*k;sB.gain.value=SET.sfx/10;bgB.gain.value=SET.bg/10;vOut.gain.value=vWet.gain.value=SET.vox/10};
 function play(n,{v=1,r=1,wet=.25,pan=0,at=0,ex=0,p,to,ms=0,orb=0,sl}={}){
-  const names=n.split('|');n=pickOf(names);if(!ac)return;const b=buf[n];if(!b){if(/shot|rev|crack|fall/.test(n))noise(.6,1500,v);else if(/dry|pump|hammer|grab/.test(n))noise(.05,3000,v*.6,'highpass');return}
+  const names=n.split('|');n=pickOf(names);if(!ac||leaveQ)return;const b=buf[n];if(!b){if(/shot|rev|crack|fall/.test(n))noise(.6,1500,v);else if(/dry|pump|hammer|grab/.test(n))noise(.05,3000,v*.6,'highpass');return}
   const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=r*(ex?1:rf(.97,1.03));g.gain.value=v;let o=g,far=1;const T0=ac.currentTime+at,P=p===undefined?mode==='play'&&AT3[n]?spot3(AT3[n]()):null:p?spot3(p):null;
   if(P){const q=pan3(P);far=.55+.2*P.distanceTo(cam.position);const m=ac.createGain();m.gain.value=G3;g.connect(m);m.connect(q);o=q;s.onended=()=>{if(q.hr)n3--;q.disconnect()};
     if(q.positionX&&(to||orb)){const X=[q.positionX,q.positionY,q.positionZ],E=spot3(to||P),d=(ms||b.duration*1000/r)/1000,n=orb?14:1;[P.x,P.y,P.z].forEach((c,i)=>X[i].setValueAtTime(c,T0));
@@ -231,13 +234,23 @@ const vary=k=>{const l=VAR[k];if(!l||l.length<2)return k;let c;do c=l[Math.rando
 // реплики лежат подряд в одном файле, здесь длины кусков в байтах
 const VLEN=[9368,8360,9872,10628,9620,10124,8864,9872,10124,11132,9116,9872,11888,11384,12392,11132,18188,10376,15920,16424,21968,15920,20960,16676,17684,15164,27512,13400,19448,17936,14156,20456,18692,14660,13904,11636,16424,10628,17180,13652,22472,16172,13004,11852,11276,13292,10700,12140,12140,13004,26252,37196,30284,23948,27404,20492,18188,25100,27404,19916,30860,29132,27404,25676,30572,27404,24236,21068,40652,37772,40652,33740,38636,15020,25388,25964,22220,27116,15020,27692,35756,22508,25388,18476,31724,28556,19340,28556,22796,17612,24236,23948,24524,21068,24236,19916,24812,19340,37196,18764,20492,17324,29420,28556,26540,37772,21644,35468,25964,24236,28556,25100,17900,25388,15308,20492,15020,18188,36044,25676,18764,14156,14444,23084,16172,26828,34316,15884,29708,20492,23084,28268,22796,31436,25964,22796,38924,31436,28556,25388,21356,24524,23372,13868,24524,17324,23948,24812,21068,24812,19916,19628,27980,24236,20780,23084,28268,26828,35180,29132,13580,19628,23948,12140,21932,15308,23948,25964,25676,18476,19628,23372,23660,25964,11276,19628,27404,21932,34316,29996,48140,36620,27404,18188,31724,22508,25100,22220,35180,25388,17036,37772,25964,23372,27116,27980,26540,23948,30572,28844,21644,36044,24236,21932,34028,25676,26540,26252,24236,19628,24236,29132,28556,32876,25676,22508,18764,22796,25388,27692,29132,25964,28844,33740,26540,24524,28844,22220,19052,31436,28844,19340,24236,23084,28556,32588,33452,30284,32012,29420,28556,34028,26252,22796,27980,19628,23948,19052,18764,29132,21932,23084,28268,23660,23084,15884,22220,27692,21068,22508,35468,27116,21356,25964,25388,22508,24812,29132,25676,23660,30284,28556,19628,30284,24812,24524,23948,23948,30572,19340,27116,14156,33740,16172,25964,25676,18764,14156,14444,16172,21068,17324,18188,21356,27404,34892,41516,52460,8396,29420];
 raw.vox=sLoad('vox');
-let voiceLvl=0,vBus={},vAn=null,vArr=null,vFree=0,vWho='',vSrc=[];
+let dkB=null,voiceLvl=0,vBus={},vAn=null,vArr=null,vFree=0,vWho='',vSrc=[];
 // у каждого говорящего свой канал и своё место: Костоглот, рупор под потолком и соперник напротив
 function vSetup(){vAn=ac.createAnalyser();vAn.fftSize=512;vArr=new Uint8Array(512);const vs=ac.createGain();vs.connect(slap);vWet.vs=vs;vBus={};
   const line=(fn,v,wet,sl,out)=>{const i=ac.createGain(),g=ac.createGain(),e=ac.createGain(),z=ac.createGain();g.gain.value=v;e.gain.value=wet;z.gain.value=sl;i.connect(g);g.connect(follow(fn,out,3,.5));i.connect(e);e.connect(out===vOut?vWet:echo);i.connect(z);z.connect(slap);return i};
   vBus.b=line(()=>head.getWorldPosition(vHP),VG,.42,.07,vOut);vBus.h=line(()=>hornS.position,VG,.62,.2,vOut);vBus.d=line(()=>vHR.set(.75,.1,.7).applyQuaternion(cam.quaternion).add(cam.position),1,.7,.1,vOut);vBus.b.connect(vAn);vBus.h.connect(vAn);
   // маска соперника глушит верх и гудит, голос доходит через стол
-  const lp=ac.createBiquadFilter(),pk=ac.createBiquadFilter();lp.frequency.value=3600;pk.type='peaking';pk.frequency.value=520;pk.Q.value=1.1;pk.gain.value=5;lp.connect(pk);pk.connect(line(()=>foe.made?foe.h.getWorldPosition(vHQ):vHQ.set(0,1.1,-2.3),VG,.6,.12,master));vBus.f=lp}
+  const lp=ac.createBiquadFilter(),pk=ac.createBiquadFilter();lp.frequency.value=2700;pk.type='peaking';pk.frequency.value=520;pk.Q.value=1.1;pk.gain.value=5;lp.connect(pk);rasp(lp,pk,2.4,.3,2200);pk.connect(line(()=>foe.made?foe.h.getWorldPosition(vHQ):vHQ.set(0,1.1,-2.3),VG,.8,.2,master));vBus.f=lp;mouthBus()}
+// крик рвёт связки: к чистому голосу подмешан перегруженный, с хрипом
+function rasp(i,o,k,v,f){const p=ac.createGain(),w=ac.createWaveShaper(),l=ac.createBiquadFilter(),g=ac.createGain(),c=new Float32Array(1025);for(let q=0;q<1025;q++){const x=q/512-1;c[q]=(Math.tanh(x*3.2+.35)-Math.tanh(.35))*.72}w.curve=c;w.oversample='2x';p.gain.value=k;l.frequency.value=f;g.gain.value=v;i.connect(p);p.connect(w);w.connect(l);l.connect(g);g.connect(o);return g}
+// свой голос: гудит в груди и в черепе, сжат, чуть раздвоен по сторонам, а комната отвечает ему эхом
+function mouthBus(){const F=(t,f,g,q)=>{const n=ac.createBiquadFilter();n.type=t;n.frequency.value=f;if(g)n.gain.value=g;if(q)n.Q.value=q;return n},G_=v=>{const g=ac.createGain();g.gain.value=v;return g};
+  const i=G_(1),hp=F('highpass',95),ch=F('lowshelf',240,4),pr=F('peaking',2300,3.5,.8),air=F('highshelf',6500,-6),sum=G_(1),cp=ac.createDynamicsCompressor(),out=G_(1.0);cp.threshold.value=-24;cp.ratio.value=4.5;cp.attack.value=.004;cp.release.value=.14;
+  i.connect(hp);hp.connect(ch);ch.connect(pr);pr.connect(air);const cl=G_(.72);air.connect(cl);cl.connect(sum);vBus.rp=rasp(air,sum,3.4,0,4200);sum.connect(cp);cp.connect(out);out.connect(mouth);
+  for(const[t,p,v]of[[.017,-.8,.3],[.026,.8,.26]]){const d=ac.createDelay(.1),l=F('lowpass',3200),g=G_(v);d.delayTime.value=t;out.connect(d);d.connect(l);l.connect(g);if(ac.createStereoPanner){const q=ac.createStereoPanner();q.pan.value=p;g.connect(q);q.connect(mouth)}else g.connect(mouth)}
+  vBus.pe=G_(.3);vBus.ps=G_(0);vBus.po=out;out.connect(vBus.pe);vBus.pe.connect(echo);out.connect(vBus.ps);vBus.ps.connect(slap);vBus.p=i}
+// на время крика остальное отступает и потом медленно возвращается
+function duck(at,d,k){if(!dkB)return;const g=dkB.gain,t=ac.currentTime+at;g.cancelScheduledValues(ac.currentTime);g.setTargetAtTime(k,t,.05);g.setTargetAtTime(1,t+d*.72,.45)}
 const VG=.95,vHP=new THREE.Vector3(),vHQ=new THREE.Vector3(),vHR=new THREE.Vector3();
 // другой человек: тот же крик ниже на пять полутонов, но не медленнее. Запись сжимается по времени без смены тона, а потом играет медленнее
 const FR=.76;function*squeeze(b,k){const sr=b.sampleRate,x=b.getChannelData(0),N=(sr*.036|0)&~1,H=N>>1,S=sr*.009|0,L=x.length*k|0,out=ac.createBuffer(1,L+N,sr),y=out.getChannelData(0);let pr=0;
@@ -255,15 +268,15 @@ decodeAll();raw.vox.then(b=>{if(!b)return;let dc=decM;try{dc=offl(1,24000)}catch
 const hush=()=>{for(const s of vSrc.splice(0))try{s.g.gain.setTargetAtTime(0,ac.currentTime,.02);s.stop(ac.currentTime+.12)}catch(e){}vFree=Math.max(yEnd.p,yEnd.b)};
 const tellB=k=>{const s=NET&&/^[jo]_/.test(k)?'Костоглот: ':'';return s+'«'+VOX[k]+'»'};
 function speak(keys,cut,exact){if(!exact)keys=keys.map(vary);
-  if(cut)hush();const now=performance.now();let at=Math.max(0,vFree-now),who=keys[0][0]==='h'?'h':'b';
+  if(leaveQ||performance.now()<leftT)return sleep(0);if(cut)hush();const now=performance.now();let at=Math.max(0,vFree-now),who=keys[0][0]==='h'?'h':'b';
   for(const k of keys){const b=buf[k],d=b?b.duration*1000/(who==='b'?KR:1):300+VOX[k].length*62,w=at;if(b&&ac){const s=ac.createBufferSource();s.buffer=b;const g=s.g=ac.createGain(),T1=ac.currentTime+at/1000;if(who==='b')s.playbackRate.value=KR;s.connect(g);if(who==='b'&&DMN(k)){[['1',D1,.85,vBus.b,.012],['2',D2,.42,vBus.d,.045]].forEach(([t,f,v,o,dl])=>{if(!buf[t+k])return;const q=ac.createBufferSource(),z=q.g=ac.createGain();q.buffer=buf[t+k];q.playbackRate.value=f;z.gain.value=v;q.connect(z);z.connect(o);q.start(T1+dl);vSrc.push(q)});g.gain.value=.75}g.connect(vBus[who]);if(who==='b'&&MOOD[k]==='a'){const z=ac.createGain();z.gain.value=.3*SET.vox/10;g.connect(z);z.connect(slap)}s.start(T1);vSrc.push(s);while(vSrc.length>24)vSrc.shift()}setTimeout(()=>{vWho=who;if(who==='b'&&performance.now()<vFree+50)emote(k,d)},w);at+=d+(who==='h'?60:110)}
   vFree=now+at;for(const w in yS)if(yS[w]&&yS[w].br)yS[w].g.gain.setTargetAtTime(yS[w].v*.3,ac.currentTime,.12);return sleep(at)}
 /* Игроки: выкрики и тяжёлое дыхание. Свой голос звучит в голове и не глохнет от выстрела, голос соперника идёт через стол */
 const yS={},yEnd={p:0,b:0},brT={p:0,b:0};let aimW='',yK='';
 const brE={p:0,b:0};function shut(w){brE[w]=0;const y=yS[w];yEnd[w]=0;if(!y)return;yS[w]=null;y.g.gain.setTargetAtTime(0,ac.currentTime,.025);try{y.s.stop(ac.currentTime+.18)}catch(e){}}
-function voz(k,w,v,at=0){if(!ac||!buf[k]||w==='b'&&!NET)return 0;v*=SET.vox/10;shut(w);const s=ac.createBufferSource(),g=ac.createGain(),me=w==='p',D=!me&&buf['~'+k];s.buffer=D||buf[k];s.playbackRate.value=(me?1.02:FR)*rf(.985,1.02);g.gain.value=v;s.connect(g);if(me){const e=ac.createGain();e.gain.value=.1;g.connect(mouth);g.connect(e);e.connect(echo)}else g.connect(vBus.f);s.start(ac.currentTime+at);yS[w]={s,g,v,br:/^b_/.test(k)};return s.buffer.duration/s.playbackRate.value+at}
+function voz(k,w,v,at=0){if(!ac||!buf[k]||w==='b'&&!NET)return 0;v*=SET.vox/10;shut(w);const s=ac.createBufferSource(),g=ac.createGain(),me=w==='p',D=!me&&buf['~'+k],T1=ac.currentTime+at,L=LOUD.test(k)?1:/^b_/.test(k)?0:.4;s.buffer=D||buf[k];const R0=s.playbackRate.value=(me?1.02:FR)*rf(.985,1.02),D0=s.buffer.duration/R0;if(L===1){const q=/die/.test(k)?.1:.045;s.playbackRate.setValueAtTime(R0*(1+q),T1);s.playbackRate.linearRampToValueAtTime(R0*(1-q),T1+D0)}g.gain.value=v;s.connect(g);if(me){let o=vBus.p;if(ear.frequency.value<9000||L===1){const f=ac.createBiquadFilter();f.frequency.setValueAtTime(ear.frequency.value<9000?1300:5200,T1);f.frequency.exponentialRampToValueAtTime(/die/.test(k)?900:11000,T1+D0*(/die/.test(k)?1:.5));f.connect(o);o=f}g.connect(o);vBus.po.gain.setTargetAtTime([.17,.5][L]??.42,T1,.006);vBus.rp.gain.setTargetAtTime([.03,.34][L]??.14,T1,.01);vBus.pe.gain.setTargetAtTime([.16,.62][L]??.32,T1,.01);vBus.ps.gain.setTargetAtTime([0,.42][L]??.08,T1,.01)}else{g.connect(vBus.f);if(L===1){const z=ac.createGain();z.gain.value=.25;g.connect(z);z.connect(slap)}}if(L)duck(at,D0,L===1?me?.5:.62:.8);s.start(T1);yS[w]={s,g,v,br:/^b_/.test(k)};return s.buffer.duration/s.playbackRate.value+at}
 const LOUD=/^p_(hit|low|die|pill)/;
-function yell(k,w='p',p=1,at=0){if(w==='b'&&!NET||Math.random()>p)return false;const now=performance.now(),loud=LOUD.test(k);if(!loud&&now<vFree)return false;const o=other(w);
+function yell(k,w='p',p=1,at=0){if(leaveQ||performance.now()<leftT||w==='b'&&!NET||Math.random()>p)return false;const now=performance.now(),loud=LOUD.test(k);if(!loud&&now<vFree)return false;const o=other(w);
   if(loud){hush();const left=(yEnd[o]-now)/1000-at;if(left>0){if(!yLd[o])shut(o);else if(left>1.7&&!/die/.test(k))return false;else at+=left+.15}}
   else if(yS[o]&&yS[o].br)shut(o);
   k=vary(k);const d=voz(k,w,.95,at);if(!d)return false;yLd[w]=loud;yEnd[w]=now+d*1000;brT.p=Math.max(brT.p,yEnd[w]+rf(500,1100));brT.b=Math.max(brT.b,yEnd[w]+rf(600,1500));vFree=Math.max(vFree,yEnd[w]+140);
@@ -468,7 +481,7 @@ function fJaw(X,y,z){
   d+=(fbm(X*12,y*12,z*12,3)-.5)*.02;
   for(const t of LT)d=smin(d,tooth(x,y,z,...t),.018);return d;
 }
-const socket=(x,y,z,ao)=>{const c=boneTint(x,y,z,ao),s=step(.95,1.25,len((Math.abs(x)-.178)/.128,(y-.07)/.112)+(z<.02?9:0));return c.map(v=>v*mix(.02,1,s))};
+const socket=(x,y,z,ao)=>{const c=boneTint(x,y,z,ao),s=step(.95,1.25,len((Math.abs(x)-.178)/.128,(y-.07)/.112)+(z<.02?9:0));const X=Math.abs(x),n=fbm(x*14+3,y*5,z*14,3),n2=fbm(x*5+9,y*5,z*5,4),tr=step(.06,.02,Math.abs(X-.17-.02*Math.sin(y*30+x*5)))*step(.02,-.06,y)*step(-.5,-.2,y+(n-.5)*.5)*(z>0?1:0),ms=step(-.16,-.34,y+(n-.5)*.24)*(z>.05?1:0),gr=step(.44,.62,n2)*.62,q=Math.max(tr*.9,ms*.72)*s;return[c[0]*mix(.02,1,s)*(1-gr*.7)*mix(1,.5,q),c[1]*mix(.02,1,s)*(1-gr*.78)*mix(1,.13,q),c[2]*mix(.02,1,s)*(1-gr*.8)*mix(1,.12,q)]};
 const HEAD=V(0,1.14,-2.45),head=new T.Group();scene.add(head);head.scale.setScalar(1.16);head.position.copy(HEAD);
 const gore=mesh(sculpt((x,y,z)=>fSkull(x,y,z)+.05+(fbm(x*17,y*17,z*17,2)-.5)*.03,[-.46,-.4,-.52],[.46,.56,.5],.023,(x,y,z,ao)=>{const n=fbm(x*15,y*15,z*15,3),b=ao*(.4+n*1.1);return[.42*b,.035*b,.04*b]}),mat(0xffffff,{vertexColors:true,flatShading:false,shininess:70,specular:0x884444}),head);
 // дробление сетки на осколки с толщиной и рваным краем
@@ -485,11 +498,10 @@ function shatter(geo,N,th){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(Nn,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);return{g,o}}).filter(Boolean);
 }
 const chunks=shatter(sculpt(fSkull,[-.5,-.62,-.56],[.5,.62,.6],.0165,socket),34,.035).map(({g,o})=>{const m=mesh(g,M.bone,head,o.x,o.y,o.z);m.o=o;m.on=true;return m});
-const jaw=new T.Group();jaw.position.set(0,-.06,-.04);head.add(jaw);mesh(sculpt(fJaw,[-.42,-.7,-.14],[.42,.02,.48],.0155,boneTint),M.bone,jaw,0,.06,.04);
+const jaw=new T.Group();jaw.position.set(0,-.06,-.04);head.add(jaw);mesh(sculpt(fJaw,[-.42,-.7,-.14],[.42,.02,.48],.0155,(x,y,z,ao)=>{const c=boneTint(x,y,z,ao),n=fbm(x*13,y*6,z*13,3),q=step(-.6,-.36,y+(n-.5)*.35)*(z>.05?.8:.3),g=step(.45,.62,fbm(x*5,y*5,z*5+4,4))*.55;return[c[0]*(1-g*.7)*mix(1,.48,q),c[1]*(1-g*.8)*mix(1,.12,q),c[2]*(1-g*.8)*mix(1,.11,q)]}),M.bone,jaw,0,.06,.04);
 const throat=mesh(new T.SphereGeometry(.2,10,8),M.void,head,0,-.32,0,false);
 const glint=new T.MeshBasicMaterial({color:0xff9a80,transparent:true,opacity:0});
 for(const s of[-1,1]){
-  mesh(new T.SphereGeometry(.017,6,5),glint,head,s*.165,.07,.2,false);
   const horn=(p,r)=>{const n=16,cv=new T.CatmullRomCurve3(p.map(a=>V(s*a[0],a[1],a[2]))),g=new T.TubeGeometry(cv,n,r,7),q=g.attributes.position,c=V(0,0,0);for(let i=0;i<q.count;i++){const u=Math.floor(i/8)/n;cv.getPointAt(Math.min(1,u),c);const k=(1-u*.8)*(1+(fbm(q.getX(i)*22,q.getY(i)*22,q.getZ(i)*22,2)-.5)*.7);q.setXYZ(i,c.x+(q.getX(i)-c.x)*k,c.y+(q.getY(i)-c.y)*k,c.z+(q.getZ(i)-c.z)*k)}g.computeVertexNormals();mesh(g,M.horn,head)};
   horn([[.22,.36,-.1],[.5,.56,-.16],[.8,.6,-.12],[1.06,.98,-.04]],.055);
   horn([[.5,.56,-.16],[.5,.84,-.08],[.64,1.12,0]],.036);horn([[.78,.6,-.12],[1.06,.6,0],[1.28,.78,.08]],.032);horn([[.35,.46,-.12],[.28,.7,.02],[.36,.9,.12]],.028);horn([[.98,.86,-.07],[.92,1.06,0],[.96,1.2,.04]],.02);
@@ -599,6 +611,11 @@ const baseTab=document.createElement('canvas');baseTab.width=baseTab.height=1024
   for(let i=0;i<11;i++){const a=rnd(N),b=rnd(N),q=rf(5,12);let g=x.createRadialGradient(a,b,1,a,b,q);g.addColorStop(0,'#050302');g.addColorStop(.5,'rgba(18,9,6,.95)');g.addColorStop(.75,'rgba(90,60,34,.6)');g.addColorStop(1,'rgba(90,60,34,0)');x.fillStyle=g;x.fillRect(a-q,b-q,q*2,q*2)}
   for(let i=0;i<7;i++){const a=rnd(N),b=rnd(N),q=rf(24,33);x.lineWidth=rf(3,6);x.strokeStyle='rgba(30,16,12,.42)';x.beginPath();x.arc(a,b,q,rf(0,3),rf(4,7));x.stroke();x.lineWidth=1;x.strokeStyle='rgba(190,170,130,.2)';x.beginPath();x.arc(a,b,q-3,0,7);x.stroke()}
   for(let q=0;q<5;q++){const a=rnd(N),b=rnd(N);for(let i=0;i<26;i++){const f=Math.pow(Math.random(),1.6)*70,an=rf(0,6.28),r=rf(2,17)*(1-f/90);x.fillStyle=`rgba(${rnd(14)+38},${rnd(5)+7},8,${rf(.3,.6)})`;x.beginPath();x.ellipse(a+Math.cos(an)*f,b+Math.sin(an)*f,r*rf(.8,1.4),r,an,0,7);x.fill()}}
+  // засохшая лужа и волок: кого-то тащили через стол
+  {const blob=(X,Y,R,k)=>{for(let i=0;i<70;i++){const a=rf(0,6.28),d=R*Math.sqrt(Math.random()),r=R*rf(.12,.4)*(1.15-d/R);x.fillStyle=`rgba(${26+rnd(16)},${4+rnd(4)},5,${rf(.12,.34)*k})`;x.beginPath();x.ellipse(X+Math.cos(a)*d,Y+Math.sin(a)*d*.8,r*1.3,r,a,0,7);x.fill()}};
+    blob(610,700,120,1);blob(560,250,74,.9);blob(210,520,60,.8);
+    for(let q=0;q<9;q++){let a=rf(560,660),b=rf(640,690),w=rf(3,17);const dx=rf(-.16,.02);for(let i=0;i<90;i++){b-=4.6;a+=dx*4+Math.sin(i*.09+q)*1.1;if(vn(i*.12,q*7,3)<.34)continue;x.fillStyle=`rgba(${34+rnd(18)},5,6,${rf(.16,.4)*(1-i/120)})`;x.beginPath();x.ellipse(a,b,w*rf(.6,1.1),5,0,0,7);x.fill()}}
+    for(const[X,Y,an]of[[330,760,-1.4],[742,610,-1.75]])for(let f=0;f<4;f++){x.save();x.translate(X+f*17,Y-Math.abs(f-1.5)*6);x.rotate(an+1.57+rf(-.05,.05));const g=x.createLinearGradient(0,0,0,rf(90,150));g.addColorStop(0,'rgba(6,3,2,.95)');g.addColorStop(1,'rgba(40,8,8,.15)');x.fillStyle=g;x.fillRect(-2,0,rf(3,5),150);x.restore()}}
   // шов по краю
   x.strokeStyle='rgba(12,8,7,.7)';x.lineWidth=5;x.strokeRect(17,17,N-34,N-34);x.strokeStyle='rgba(196,164,120,.75)';x.lineWidth=2.4;x.setLineDash([11,8]);x.strokeRect(17,17,N-34,N-34);x.setLineDash([])}
 const PX=x=>(x+TW)/(2*TW)*1024,PZ=z=>(z+TD)/(2*TD)*1024;
@@ -695,12 +712,12 @@ const bigHeart=new Path2D(CARDS.heart.d);
 
 /* ---------- Свет ---------- */
 const spot=new T.SpotLight(0xffe4d2,1.75,9,.82,.75,1.1);spot.position.set(.35,4,.95);spot.castShadow=true;spot.shadow.mapSize.set(IOS?1024:2048,IOS?1024:2048);spot.shadow.bias=-.0012;spot.shadow.radius=2.6;scene.add(spot);spot.target.position.set(0,0,-.35);scene.add(spot.target);
-const front=new T.SpotLight(0xffd2be,1.5,7,.36,.7,1);front.position.set(.5,2.3,.9);front.target=head;scene.add(front);
+const front=new T.SpotLight(0xffb494,1.5,7,.5,.8,1);front.position.set(.12,.42,-.75);front.target=head;scene.add(front);
 const sideL=new T.PointLight(0xffa896,2.1,4.2),sideR=new T.PointLight(0xffa896,1.9,4.2);sideL.position.set(-2,1.9,.3);sideR.position.set(2.1,1.9,.3);scene.add(sideL,sideR);
 const ambL=new T.AmbientLight(0x8a7470,.42);scene.add(ambL);
 const flash=new T.PointLight(0xffd9a0,0,8);scene.add(flash);
 // яркость ламп: в игре и в меню, где комнату освещает почти один телевизор
-const lamps=[[spot,1.5,.13],[front,1.02,.1],[sideL,1.12,.1],[sideR,.95,.2]];let gloom=1,popAt=9,popT=0;
+const lamps=[[spot,1.62,.13],[front,.95,.1],[sideL,.62,.07],[sideR,.5,.14]];let gloom=1,popAt=9,popT=0;
 
 // дым под лампой
 const tSmoke=canvasTex(128,128,(x,w,h)=>{const im=x.createImageData(w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const r=len(i-64,j-64)/64,k=(j*w+i)*4;im.data[k]=210;im.data[k+1]=180;im.data[k+2]=165;im.data[k+3]=clamp((1-r)*1.5)*Math.pow(fbm(i*.045,j*.045,9),2)*150}x.putImageData(im,0,0)});
@@ -747,22 +764,56 @@ for(let i=0;i<8;i++){const b=mesh(SEG.bone[i%3],M.bone,null,1.62+rf(-.2,.2),.02,
 // бочка, ящики
 {const b=mesh(cyl(.36,.36,.95,16),mat(0x7a4238,{map:tMetal}),null,-3.05,-1.1,.9);for(const y of[-.3,.05,.4]){const r=mesh(new T.TorusGeometry(.365,.02,5,18),M.dark,b,0,y,0);r.rotation.x=PI2}}
 for(const[x,y,z,s,r]of[[3,-1.2,.5,.7,.3],[3.05,-.6,.45,.5,-.2]]){const c=mesh(box(s,s*.8,s),M.wood,null,x,y,z);c.rotation.y=r;for(const k of[-1,1])mesh(box(s*1.04,.07,s*1.04),M.dark,c,0,k*s*.33,0)}
-// глаза в темноте: смотрят из черноты, моргают, прячутся от выстрела; чем тебе хуже, тем их больше
-const lurkT=[0,1].map(k=>canvasTex(64,64,(x,w)=>{x.clearRect(0,0,w,w);x.save();x.beginPath();x.moveTo(2,34);x.quadraticCurveTo(30,k?6:2,62,k?26:32);x.quadraticCurveTo(34,k?52:62,2,34);x.clip();const g=x.createRadialGradient(32,31,2,32,31,30);g.addColorStop(0,'#fff');g.addColorStop(.45,'#d8d8d8');g.addColorStop(1,'#4a4a4a');x.fillStyle=g;x.fillRect(0,0,w,w);x.fillStyle='#000';x.beginPath();x.ellipse(33,31,k?3.2:6.5,k?21:7,0,0,7);x.fill();x.restore()})),
-  lurkG=canvasTex(64,64,(x,w)=>{x.clearRect(0,0,w,w);const g=x.createRadialGradient(32,32,1,32,32,32);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(.35,'rgba(255,255,255,.16)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,w,w)}),lurkP=new T.PlaneGeometry(1,1);
-// место x,y,z; размер глаза; расстояние между; цвет; зрачок
-const lurk=[[-1.5,.62,-3.8,.12,.105,0xff5a1c,1],[1.1,.76,-3.7,.15,.13,0xffb030,1],[-2.3,.72,-3.9,.1,.085,0xff2a14,0],[2.35,1.2,-4.1,.14,.125,0xff4a18,1],[.86,1.42,-4.2,.1,.09,0xffc860,0],[-.74,.44,-3.6,.08,.07,0xff2a14,0],[-1.95,1.42,-4.4,.13,.115,0xffa038,1],[1.75,.38,-3.6,.09,.075,0xff3a16,0],[-2.95,1.3,-4.3,.11,.1,0xffb848,0],[2.9,.62,-3.9,.12,.1,0xff2a14,1],[-1.08,1.05,-4.5,.3,.27,0xff3010,1]].map(([x,y,z,s,d,c,k],i)=>{
-  const g=new T.Group(),mk=(map,q)=>new T.MeshBasicMaterial({map,color:c,fog:false,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:q}),m=mk(lurkT[k],1),h=mk(lurkG,1);g.ey=[];
-  for(const e of[-1,1]){const p=new T.Group();p.position.x=e*d;p.rotation.z=e*(k?.3:.1);p.scale.x=e;g.add(p);const a=mesh(lurkP,m,p,0,0,0,false);a.receiveShadow=false;a.scale.set(s,s,1);const b=mesh(lurkP,h,p,0,0,-.01,false);b.receiveShadow=false;b.scale.setScalar(s*3.4);g.ey.push(a)}
-  g.position.set(x,y,z);g.p0=V(x,y,z);g.c=new T.Color(c);g.m=m;g.h=h;g.s=s;g.big=i===10;g.o=0;g.on=false;g.t=g.big?rf(22,40):rf(.5,5);g.bl=rf(2,6);g.q=rf(0,9);g.visible=false;scene.add(g);return g});
-function lurkTick(t,dt){const R=G&&mode!=='start'&&!mnK?(G.bj?clamp(G.bj.pos/4):G.p?clamp(1-G.p.hp/G.p.max):0):.25,most=3+Math.round(R*5),scare=fx.shake>.55,boss=lurk[10].on;let n=0;for(const g of lurk)if(g.on&&!g.big)n++;
+// глаза в темноте: живые, влажные, с веками и сосудами. Следят за тобой, моргают, прячутся от выстрела; чем тебе хуже, тем их больше
+const EYEG=`float eh(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+float en(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(eh(i),eh(i+vec2(1,0)),f.x),mix(eh(i+vec2(0,1)),eh(i+vec2(1,1)),f.x),f.y);}
+float ef(vec2 p){return en(p)*.55+en(p*2.1+3.)*.3+en(p*4.3+7.)*.15;}
+// n точка глазного яблока, L куда смотрит, c цвет радужки, sd зерно, pu ширина зрачка
+vec3 eyeCol(vec3 n,vec3 L,vec3 c,float sd,float pu,float sick){
+  float a=acos(clamp(dot(n,L),-1.,1.));vec3 ux=normalize(cross(vec3(0.,1.,0.),L)),uy=cross(L,ux);vec2 q=vec2(dot(n,ux),dot(n,uy));float an=atan(q.y,q.x),r=a/.5;
+  vec3 w=mix(vec3(.8,.72,.63),vec3(.72,.58,.36),sick);w*=.82+.25*ef(q*6.+sd);
+  vec2 pq=vec2(an*2.6+sd*7.,a*2.2);pq.x+=(ef(q*5.+sd)-.5)*2.6;float v=abs(en(pq*vec2(1.7,1.6))-.5),v2=abs(en(pq*vec2(4.3,3.1)+9.)-.5);
+  float edge=smoothstep(.42,1.15,a);w=mix(w,vec3(.5,.03,.03),(1.-smoothstep(0.,.045,v))*edge*.85);w=mix(w,vec3(.55,.07,.06),(1.-smoothstep(0.,.05,v2))*edge*.5);w=mix(w,vec3(.5,.13,.1),smoothstep(.75,1.35,a)*.75);
+  float fb=ef(vec2(an*9.,r*2.+sd))*.6+ef(vec2(an*22.+sd,r*1.2))*.4;vec3 ir=c*(.35+fb*1.35)*mix(1.25,.6,smoothstep(.45,.95,r));ir=mix(ir,c*vec3(1.25,1.,.7)*(.5+fb),(1.-smoothstep(pu,pu+.22,r))*.6);
+  ir*=1.-smoothstep(.78,1.,r)*.85;ir*=smoothstep(pu-.03,pu+.05,r);return mix(ir,w,smoothstep(.96,1.05,r));}
+`;
+const lurk=[],eyeL=[];let eyeM,eyeA,eyeB,eyeC,dread=0;{
+  const IR=[[.2,.3,.36],[.24,.15,.07],[.16,.22,.12],[.36,.4,.42],[.13,.08,.05],[.3,.24,.12]];
+  const add=(x,y,z,s,d,o={})=>{const g={e:[],p:V(x,y,z),o:0,on:false,t:o.big?rf(20,38):rf(.3,5),bl:rf(2,6),lx:0,ly:0,sx:0,sy:0,st:0,...o},c=pickOf(IR),r=rf(-.16,.16);for(const k of[-1,1])g.e.push({i:eyeL.push(0)-1,x:x+k*d*(o.big?1:1.4)*Math.cos(r),y:y+k*d*(o.big?1:1.4)*Math.sin(r),z,s:s*k,r:r+k*rf(-.04,.08),c,sd:rf(0,9),q:0});lurk.push(g);return g};
+  // люди, что сидели тут до тебя: пары на разной высоте
+  for(const[x,y,z,s]of[[-1.42,.72,-3.7,.085],[1.2,.9,-3.7,.09],[-2.35,.62,-3.9,.08],[2.3,1.15,-4,.095],[.78,1.62,-4.2,.085],[-.72,.36,-3.6,.07],[-1.9,1.45,-4.3,.1],[1.72,.34,-3.6,.075],[-2.95,1.2,-4.2,.09],[2.95,.55,-3.9,.085],[-.6,1.95,-4.3,.085],[1.75,1.75,-4.4,.09],[-2.6,1.95,-4.5,.1],[.62,.42,-3.7,.062],[-1.15,1.2,-4.1,.075],[3.2,1.6,-4.4,.1]])add(x,y,z,s,s*1.42);
+  // гроздья: на одной туше десяток глаз разного размера, смотрят вразнобой, а потом все сразу на тебя
+  for(const[X,Y,Z,n,R]of[[-1.75,.98,-4.05,13,.46],[1.68,1.28,-4.1,15,.5],[.05,2.1,-4.4,12,.5]]){const g={e:[],p:V(X,Y,Z),o:0,on:false,t:rf(8,22),bl:9,lx:0,ly:0,sx:0,sy:0,st:0,many:1},c=pickOf(IR),P=[];
+    for(let k=0;k<400&&P.length<n;k++){const a=rf(0,6.283),d=Math.sqrt(Math.random())*R,s=rf(.035,.105),x=Math.cos(a)*d*1.25,y=Math.sin(a)*d*.85;if(P.every(q=>len(q[0]-x,(q[1]-y)*1.35)>(q[2]+s)*1.12))P.push([x,y,s])}
+    for(const[x,y,s]of P)g.e.push({i:eyeL.push(0)-1,x:X+x,y:Y+y,z:Z+rf(-.05,.05),s:s*pickOf([-1,1]),r:rf(-.7,.7),c:Math.random()<.7?c:pickOf(IR),sd:rf(0,9),q:rf(0,.7),own:1});lurk.push(g)}
+  add(-1.0,1.02,-4.5,.27,.4,{big:1});
+  const n=eyeL.length,q=new T.InstancedBufferGeometry(),b=new T.PlaneGeometry(2,2);q.index=b.index;q.attributes.position=b.attributes.position;q.instanceCount=n;
+  const at=k=>{const a=new T.InstancedBufferAttribute(new Float32Array(n*4),4);a.setUsage(T.DynamicDrawUsage);q.setAttribute(k,a);return a};eyeA=at('eA');eyeB=at('eB');eyeC=at('eC');
+  for(const g of lurk)for(const e of g.e){eyeA.setXYZW(e.i,e.x,e.y,e.z,e.s*(g.many?1.15:g.big?1:1.4));eyeC.setXYZW(e.i,...e.c,e.sd)}
+  eyeM=new T.Mesh(q,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{k:{value:1}},vertexShader:`attribute vec4 eA,eB,eC;varying vec2 q;varying vec4 b,c;void main(){q=position.xy*1.75;b=eB;c=eC;float s=abs(eA.w),r=eB.w;vec2 p=position.xy*1.75*s;if(eB.x<.01)p*=0.;p=vec2(p.x*cos(r)-p.y*sin(r),p.x*sin(r)+p.y*cos(r));q.x*=sign(eA.w);gl_Position=projectionMatrix*viewMatrix*vec4(eA.xyz+vec3(p,0.),1.);}`,
+    fragmentShader:'varying vec2 q;varying vec4 b,c;uniform float k;'+EYEG+`void main(){float o=clamp(b.x,0.,1.),sd=c.w;float x=q.x,y=q.y;float X=clamp(1.-x*x/.98,0.,1.);
+      float wob=(ef(vec2(x*3.+sd,sd))-.5)*.08,up=(.1+.62*o)*pow(X,.62)*(1.-.16*x)-.1+wob,lo=-(.02+.36*o)*pow(X,.8)*(1.+.12*x)-.1+wob*.5;float ins=min(up-y,y-lo);ins=min(ins,.985-abs(x));
+      float R=1.12;vec3 n=vec3(x,y+.02,sqrt(max(.02,R*R-x*x-y*y)))/R,L=normalize(vec3(b.y*sign(b.w+99.),b.z,1.));
+      vec3 e=eyeCol(n,L,c.rgb,sd,.46,step(.62,fract(sd*3.7))*.8);float li=.34+.75*max(0.,dot(n,normalize(vec3(-.25,.75,.65))));e*=li*mix(.18,1.,smoothstep(0.,.26,up-y))*mix(.5,1.,smoothstep(0.,.1,y-lo));
+      vec3 H=normalize(vec3(-.18,.42,.9));vec3 nb=normalize(n+vec3(ef(q*9.)-.5,ef(q*9.+4.)-.5,0.)*.05);e+=vec3(1.,.93,.86)*pow(max(dot(nb,H),0.),260.)*1.6+vec3(.6,.55,.5)*pow(max(dot(nb,normalize(vec3(.3,-.3,.9))),0.),60.)*.09;e+=vec3(.7,.6,.55)*smoothstep(.05,.0,y-lo)*smoothstep(-.01,.02,y-lo)*.25;
+      // кожа вокруг: складка века, морщины, мокрый красный край
+      float dU=max(0.,y-up),dL=max(0.,lo-y),dd=max(max(dU,dL),abs(x)-.98);float wr=ef(vec2(x*2.6+sd,(dU+dL)*17.+x*x*3.)),po=ef(q*15.+sd);vec3 sk=mix(vec3(.3,.2,.155),vec3(.17,.12,.12),smoothstep(.05,.6,dd))*(.45+.8*wr)*(.75+.45*po);
+      sk*=1.-.75*exp(-pow((dU-.2*(.4+.6*o))/.045,2.));sk*=.55+.6*smoothstep(-.5,.7,y);sk=mix(sk,vec3(.42,.07,.055),exp(-dd*17.)*.9);sk*=smoothstep(0.,.035,dd)*.6+.4;
+      float f=1.-smoothstep(.5,1.55,length(vec2(x*.86,(y+.02)*1.25))+(po-.5)*.3);float m=smoothstep(-.012,.014,ins);vec3 col=mix(sk*.62*f,e,m);float A=max(m,f)*smoothstep(0.,.22,b.x);gl_FragColor=vec4(col*k,A);}`}));
+  eyeM.frustumCulled=false;eyeM.renderOrder=2;scene.add(eyeM)}
+function lurkTick(t,dt){const R=G&&mode!=='start'&&!mnK?(G.bj?clamp(G.bj.pos/4):G.p?clamp(1-G.p.hp/G.p.max):0):.25,dk=blk.k>.5,most=5+Math.round(R*9),scare=fx.shake>.55,many=lurk.filter(g=>g.many&&g.on).length;let n=0;for(const g of lurk)if(g.on&&!g.big&&!g.many)n++;eyeM.material.uniforms.k.value=mix(1.75,2.1,Math.max(blk.k,gloom))*(calm?1:.93+.07*Math.sin(t*1.7));
   for(const g of lurk){g.t-=dt;
-    if((scare||boss&&!g.big)&&g.on){g.on=false;g.t=rf(2.5,9)}
-    else if(g.t<0){if(g.on){g.on=false;g.t=g.big?rf(35,70):rf(3,12);if(!g.big)n--}else if(g.big||n<most&&!boss){g.on=true;g.t=g.big?rf(5,8):rf(7,20);g.bl=rf(1.5,5);if(!g.big)n++}else g.t=rf(1,4)}
-    g.o+=((g.on?1:0)-g.o)*Math.min(1,dt*(scare?20:g.big?1.1:3));g.visible=g.o>.02;if(!g.visible)continue;
-    g.bl-=dt;if(g.bl<-.16)g.bl=Math.random()<.25?.12:rf(2,g.big?4:7);const b=g.bl<0?Math.abs(g.bl+.08)/.08:1,l=clamp(g.o*1.3)*mix(.06,1,clamp(b));
-    for(const a of g.ey)a.scale.y=g.s*Math.max(.03,l);const w=g.o*(calm?1:.88+.12*Math.sin(t*2.3+g.q));g.m.color.copy(g.c).multiplyScalar(1.9*w*mix(.3,1,l));g.h.opacity=.75*w*l;
-    if(!calm)g.position.set(g.p0.x+Math.sin(t*.31+g.q)*.045,g.p0.y+Math.sin(t*.47+g.q*2)*.025,g.p0.z);g.rotation.z=calm?0:Math.sin(t*.23+g.q)*.1}}
+    if(scare&&!dk&&g.on){g.on=false;g.t=rf(2,7)}
+    else if(dk&&!g.big&&!g.on){g.on=true;g.t=rf(3,9)}
+    else if(g.t<0){if(g.on){g.on=false;g.t=g.big?rf(45,80):g.many?rf(14,30)*(1.3-R):rf(2,9);if(!g.big&&!g.many)n--}else if(g.big?R>.3:g.many?many<1+R*2:n<most){g.on=true;g.t=g.big?rf(4,7):g.many?rf(9,17):rf(7,22);if(!g.big&&!g.many)n++}else g.t=rf(1,4)}
+    g.o+=((g.on?1:0)-g.o)*Math.min(1,dt*(scare?22:g.big?1:dk?9:2.6));if(g.o<.004&&!g.on){for(const e of g.e)if(eyeB.getX(e.i)){eyeB.setX(e.i,0);eyeB.needsUpdate=true}continue}
+    // взгляд: на тебя, рывками, иногда в сторону; моргают парой, в грозди каждый сам
+    g.st-=dt;if(g.st<0){g.st=rf(.4,2.8);const aw=!dk&&Math.random()<.28;g.sx=aw?rf(-.6,.6):rf(-.03,.03);g.sy=aw?rf(-.25,.2):rf(-.03,.03)}g.lx+=(g.sx-g.lx)*Math.min(1,dt*26);g.ly+=(g.sy-g.ly)*Math.min(1,dt*26);
+    g.bl-=dt;if(g.bl<-.2)g.bl=Math.random()<.2?.14:rf(2.2,7);const B=g.bl<0?Math.abs(g.bl+.1)/.1:1;
+    for(const e of g.e){let b=B,lx=g.lx,ly=g.ly;if(e.own){e.b=(e.b===undefined?rf(0,5):e.b)-dt;if(e.b<-.2)e.b=rf(1.5,6);b=e.b<0?Math.abs(e.b+.1)/.1:1;if(!dk&&Math.sin(t*.43+g.p.x*3)<.1){lx=Math.sin(e.sd*9+Math.floor(t*1.3+e.sd)*2.4)*.6;ly=Math.cos(e.sd*5+Math.floor(t*1.3+e.sd)*1.7)*.35}}
+      const o=clamp(g.o*(1.6+e.q)-e.q)*clamp(b),dx=cam.position.x-e.x,dy=cam.position.y-e.y,dz=cam.position.z-e.z,j=calm?0:.012*Math.sin(t*31+e.sd*7);
+      const gx=clamp(dx/dz*.85+lx+j,-.8,.8),gy=clamp(dy/dz*.85+ly,-.5,.5);eyeB.setXYZW(e.i,.012+o*(e.own?.88:.82+.1*Math.sin(t*.7+e.sd)),gx*Math.sign(e.s),gy,e.r)}
+    eyeB.needsUpdate=true}}
 // пыль в луче
 const dustG=new T.BufferGeometry(),dustP=new Float32Array(150*3);for(let i=0;i<150;i++){dustP[i*3]=rf(-1.9,1.9);dustP[i*3+1]=rf(.1,2.6);dustP[i*3+2]=rf(-2,2)}dustG.setAttribute('position',new T.BufferAttribute(dustP,3));let rayC;scene.add(new T.Points(dustG,new T.PointsMaterial({color:0xcaa890,size:.011,transparent:true,opacity:.5,depthWrite:false})));
 {const c=mesh(new T.CylinderGeometry(.18,1.9,3.6,28,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,vertexShader:'varying float h;varying vec3 n,p;void main(){h=uv.y;vec4 q=modelViewMatrix*vec4(position,1.);p=normalize(q.xyz);n=normalMatrix*normal;gl_Position=projectionMatrix*q;}',fragmentShader:'varying float h;varying vec3 n,p;void main(){float f=pow(abs(dot(normalize(n),p)),2.2);gl_FragColor=vec4(vec3(1.,.8,.68)*f*h*h*.17,1.);}'}),null,.17,1.95,.1,false);c.receiveShadow=false;rayC=c}
@@ -780,6 +831,64 @@ function roomUpdate(t,dt){voiceTick(t);
   if(m){for(let i=0;i<150;i++){dustP[i*3]+=Math.sin(t*.3+i)*.0006;dustP[i*3+1]-=dt*.02;if(dustP[i*3+1]<.05)dustP[i*3+1]=2.5}dustG.attributes.position.needsUpdate=true}
 }
 const stB=scene.children.length;
+
+/* ---------- Жуть: глаза и саван Костоглота, повешенные, черепа, жилы, темнота ---------- */
+// живые глаза без век в черепе: налиты кровью, косят, следят
+const kEyes=[-1,1].map(s=>{const m=new T.ShaderMaterial({uniforms:{L:{value:V(0,0,1)},hot:{value:0},lv:{value:1},sd:{value:s*2.3+4},pu:{value:.3}},vertexShader:'varying vec3 n,w;void main(){n=normal;w=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec3 n,w;uniform vec3 L;uniform float hot,lv,sd,pu;'+EYEG+`void main(){vec3 N=normalize(n),W=normalize(w);float a=acos(clamp(dot(N,L),-1.,1.));vec3 c=eyeCol(N,normalize(L),vec3(.34,.4,.42),sd,pu,.55);c=mix(c,c*vec3(1.1,.38,.32),smoothstep(.45,1.3,a)*.75);
+    float li=.1+.62*max(0.,dot(W,normalize(vec3(.1,.55,.8))))+.3*max(0.,dot(W,normalize(vec3(0.,-.5,.85))));c*=li*(.25+.75*smoothstep(.15,.85,N.z))*mix(.4,1.,smoothstep(.75,.1,N.y));
+    float b=(ef(N.xy*16.+sd)-.5)*.07;vec3 M_=normalize(W+vec3(b,-b,0.));c+=vec3(1.,.9,.8)*(pow(max(dot(M_,normalize(vec3(.06,.42,.9))),0.),240.)*1.5+pow(max(dot(M_,normalize(vec3(-.2,-.2,.95))),0.),50.)*.1);
+    float r=a/.5;c+=vec3(1.6,.12,.03)*hot*(smoothstep(1.02,.5,r)*smoothstep(pu-.04,pu+.1,r)*.8+smoothstep(pu,0.,r)*.5);gl_FragColor=vec4(c*lv,1.);}`});
+  const o=mesh(new T.SphereGeometry(.086,26,20),m,head,s*.174,.064,.128,false);o.s=s;o.j=0;o.w=V(0,0,0);
+  // мясо по краю глазницы
+  const g=new T.TorusGeometry(.094,.02,8,26),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=1+(fbm(x*30+s,y*30,z*30,3)-.5)*.35;p.setXYZ(i,x*k,y*k*.93,z*(1+k)*.7-Math.abs(x)*.16)}g.computeVertexNormals();mesh(g,M.gore,head,s*.174,.064,.15,false);return o});
+const vKE=V(0,0,0);
+function kEyeTick(t,dt){const lv=mix(1,.75,gloom)*(1-blk.k*.45),hot=clamp(glint.opacity*(fx.gl||fx.rg>.3?.9:.12)+blk.k*.25);
+  for(const e of kEyes){e.j-=dt;if(e.j<0){const wild=Math.random()<.3;e.j=wild?rf(.15,.5):rf(.5,3);e.w.set(wild?rf(-.5,.5):rf(-.04,.04),wild?rf(-.3,.3):rf(-.03,.03),0)}
+    vKE.copy(cam.position);head.worldToLocal(vKE).sub(e.position).normalize();vKE.x=clamp(vKE.x,-.5,.5);vKE.y=clamp(vKE.y,-.42,.42);vKE.z=1;const L=e.material.uniforms.L.value,m=calm?0:1;vKE.x+=(e.w.x+Math.sin(t*37+e.s)*.012+e.s*.035)*m;vKE.y+=e.w.y*m;L.lerp(vKE,Math.min(1,dt*24)).normalize();
+    e.material.uniforms.hot.value=hot;e.material.uniforms.lv.value=lv;const u=e.material.uniforms.pu;u.value+=((fx.gl||fx.rg>.3?.14:.34)-u.value)*Math.min(1,dt*5)}}
+// лоскуты и косточки на рогах, жилы под челюстью
+const strand=(p,x,y,z,l,r,m)=>{const a=rf(-.05,.05),b=rf(-.04,.06),o=mesh(new T.TubeGeometry(new T.CatmullRomCurve3([V(x,y,z),V(x+a,y-l*.45,z+b),V(x+a*.4+rf(-.02,.02),y-l,z+b*.6)]),8,r,5),m,p);const g=o.geometry.attributes.position;for(let i=0;i<g.count;i++){const k=clamp((y-g.getY(i))/l),q=1-.65*k+(fbm(g.getX(i)*40,g.getY(i)*30,g.getZ(i)*40,2)-.5)*.5,cx=x+a*k;g.setX(i,cx+(g.getX(i)-cx)*q)}o.geometry.computeVertexNormals();return o};
+const mRag=mat(0x241c19,{flatShading:false,side:T.DoubleSide,shininess:4});
+{for(const s of[-1,1]){for(const[x,y,z,l]of[[.42,.5,-.14,.3],[.62,.57,-.15,.46],[.84,.62,-.12,.34],[1.0,.86,-.06,.4],[.5,.8,-.08,.26],[1.14,.66,.02,.24]]){strand(head,s*x,y,z,l*rf(.8,1.2),rf(.008,.02),Math.random()<.3?M.gore:mRag)}
+    for(const[x,y,z,l]of[[.7,.58,-.14,.3],[.93,.72,-.09,.22]]){mesh(cyl(.0025,.0025,l,4),mRag,head,s*x,y-l/2,z);const b=mesh(SEG.bone[1],M.bone,head,s*x,y-l-.0,z);b.rotation.set(PI2,rf(0,3),0);b.scale.setScalar(rf(.7,1))}}
+  for(const[x,y,z,l]of[[-.13,-.6,.26,.17],[.05,-.63,.31,.28],[.15,-.58,.24,.13],[-.03,-.63,.3,.12],[.24,-.42,.06,.24],[-.25,-.4,.05,.3]])strand(jaw,x,y+.06,z+.04,l,rf(.006,.013),M.gore);
+  for(const[x,y,z,l]of[[-.3,-.13,.2,.26],[.31,-.12,.18,.32],[-.33,-.1,.1,.36],[.27,-.16,.24,.18]])strand(head,x,y,z,l,rf(.007,.014),M.gore)}
+// саван: широкие рваные плечи, на груди видны рёбра
+const kBody=new T.Group();scene.add(kBody);{
+  const rag=(x,y,z,ao)=>{const n=fbm(x*7+2,y*4,z*7,4),w=.86+.14*Math.sin(x*160)*Math.sin(y*160),k=ao*(.25+n*1.1)*w,b=fbm(x*3+5,y*2.4,z*3,3)>.55&&Math.abs(x)<.6?1:0;return[mix(.2,.24,b)*k,mix(.165,.03,b)*k,mix(.145,.03,b)*k]};
+  const f=(X,y,z)=>{const x=Math.abs(X),fd=Math.sin(Math.atan2(X,z+.5)*13+y*2.2+fbm(X*3,y*2,1,2)*5)*.026*step(.6,.1,y)+(fbm(X*5,y*3,z*5,3)-.5)*.11;let d=cap(x,y,z,.05,.55,-.04,.78,.34,-.02,.17,.15);d=smin(d,ell(x,y,z,.18,-.25,-.08,.62,.95,.3),.2);d=smin(d,cap(x,y,z,.78,.3,-.02,.98,-.4,.06,.15,.2),.16);d+=fd;
+    d=smax(d,-ell(X,y,z,0,.2,.24,.27*(1+.25*Math.sin(y*19)),.62,.26),.05);return smax(d,-.85-y+.16*Math.sin(X*23),.03)};
+  mesh(sculpt(f,[-1.26,-1,-.5],[1.26,.82,.46],.042,rag),mat(0xffffff,{vertexColors:true,flatShading:false,shininess:3,side:T.DoubleSide}),kBody);
+  const mr=mat(0x9a7a66,{flatShading:false,shininess:20,specular:0x2a201c});for(let i=0;i<6;i++)for(const s of[-1,1]){const y=.42-i*.12,w=.25+.05*Math.sin(i*.6);mesh(new T.TubeGeometry(new T.CatmullRomCurve3([V(s*.02,y-.05,.19),V(s*w*.6,y-.03,.2),V(s*w,y+.05,.1),V(s*w*.95,y+.12,-.05)]),12,.019-.001*i,6),mr,kBody)}
+  mesh(sculpt((x,y,z)=>cap(x,y,z,0,.42,0,0,-.3,.02,.035,.024)+(fbm(x*20,y*20,z*20,2)-.5)*.02,[-.07,-.4,-.07],[.07,.5,.09],.016,boneTint),M.bone,kBody,0,0,.19);mesh(new T.SphereGeometry(.24,12,10),mat(0x2a0507,{shininess:60,specular:0x553030}),kBody,0,.12,.0).scale.set(1,1.7,.55)}
+function bodyTick(t,m){const h=head.position;kBody.position.set(h.x*.6+(mnK*.1),h.y-1.3+Math.sin(t*1.1)*.012*m,Math.min(-2.95,h.z-.62)+mnK*.35);kBody.rotation.set(.05+Math.max(0,fx.lun)*.1,head.rotation.y*.25,Math.sin(t*.53)*.012*m);kBody.scale.set(1,1+Math.sin(t*1.1)*.012*m,1)}
+// повешенные: замотаны в мешковину, качаются, один иногда дёргается
+const hung=[];{
+  const wrap=(x,y,z,ao)=>{const n=fbm(x*9,y*6,z*9,4),b=step(-1.25,-1.62,y+(fbm(x*7,y*3,z*7,3)-.5)*.6),w=.8+.2*Math.sin(y*150)*Math.sin((x+z)*150),k=ao*(.35+n*.95)*w;return[mix(.4,.3,b)*k,mix(.33,.035,b)*k,mix(.25,.035,b)*k]};
+  const f=(x,y,z)=>{let d=cap(x,y,z,0,-.1,0,0,-.55,.0,.06,.12);d=smin(d,ell(x,y,z,0,-.82,0,.19,.36,.15),.1);d=smin(d,ell(x,y,z,0,-1.18,.01,.25,.22,.17),.12);d=smin(d,ell(x,y,z,.02,-1.55,.03,.125,.16,.14),.07);d=smin(d,cap(x,y,z,.2,-1.1,.02,.09,-1.5,.13,.05,.045),.05);d=smin(d,cap(x,y,z,-.2,-1.1,.02,-.05,-1.56,.13,.05,.045),.05);
+    for(const q of[-.16,-.42,-.7,-.98,-1.3,-1.43])d+=.03*Math.exp(-(((y-q+x*.12)/.022)**2));return d+(fbm(x*8,y*5,z*8,3)-.5)*.05+Math.sin(y*46+x*9)*.004};
+  const g0=sculpt(f,[-.34,-1.78,-.26],[.34,.0,.27],.027,wrap),mW=mat(0xffffff,{vertexColors:true,flatShading:false,shininess:7}),rp=mat(0x6a5438,{flatShading:false});
+  for(const[x,z,y,s,r]of[[-1.62,-3.15,2.9,1.02,.5],[1.55,-3.3,3,1.0,-.4],[2.5,-3.05,2.75,.92,1.2],[-2.55,-3.3,3.05,1.1,-1]]){const g=new T.Group();g.position.set(x,y,z);const b=mesh(g0,mW,g,0,-.62,0);b.scale.setScalar(s);b.rotation.y=r;mesh(cyl(.014,.014,.75,6),rp,g,0,-.35,0);for(const q of[-.16,-.42,-.7,-.98,-1.3,-1.43]){const w=q>-.5?.09:q<-1.4?.12:.2,o=mesh(new T.TorusGeometry(w,.008,5,18),rp,b,0,q,0);o.rotation.x=PI2;o.scale.y=.8}
+    g.ph=rf(0,6);g.tw=rf(9,25);g.b=b;g.r=r;scene.add(g);hooks.push(g);hung.push(g)}}
+const hangL=new T.PointLight(0x7f9a8c,2.2,4,1.3);hangL.position.set(0,1.9,-3.9);scene.add(hangL);const hangF=new T.PointLight(0x9aa89c,1.0,4.2,1.2);hangF.position.set(0,.55,-2.15);scene.add(hangF);
+function hungTick(t,dt,m){for(const g of hung){g.tw-=dt;if(g.tw<0){g.tw=rf(16,45);g.k=1;if(mode==='play')play(pickOf(['creak1','creak2']),{v:.22,r:.7,p:g.position})}g.k=Math.max(0,(g.k||0)-dt*1.1);g.b.rotation.y=g.r+Math.sin(t*.21+g.ph)*.35*m+Math.sin(t*39)*.05*g.k*m;g.b.rotation.x=Math.sin(t*33+g.ph)*.05*g.k*m}}
+// человеческие черепа по дальним углам стола
+{const f=(X,y,z)=>{const x=Math.abs(X);let d=ell(x,y,z,0,.05,-.02,.078,.075,.096);d=smin(d,ell(x,y,z,0,-.02,.045,.05,.055,.042),.03);d=smin(d,cap(x,y,z,.055,.0,.045,.066,.01,-.01,.012,.012),.015);d=smin(d,cap(x,y,z,.02,.042,.078,.05,.036,.062,.012,.012),.012);d=smin(d,ell(x,y,z,0,-.058,.052,.034,.018,.03),.012);
+    d=smax(d,-ell(x,y,z,.03,.017,.083,.021,.019,.03),.006);d=smax(d,-cap(x,y,z,.004,-.022,.098,.0,.0,.092,.009,.004),.004);if(y<-.05)d+=.0035*Math.cos(x*430)*step(.06,.08,z);return d+(fbm(X*40,y*40,z*40,2)-.5)*.006};
+  const g=sculpt(f,[-.1,-.09,-.14],[.1,.14,.12],.0075,(x,y,z,ao)=>{const n=fbm(x*30,y*30,z*30,3),b=ao*(.35+n*.9),s=y<-.02?.75:1;return[.66*b,.53*b*s,.4*b*s]});for(const[x,y,z,r,q,s]of[[-1.42,.08,-1.68,.35,0,1],[-1.6,.075,-1.5,.9,.15,.92],[-1.5,.215,-1.62,.1,-.2,.88],[1.42,.08,-1.7,-.4,0,1],[1.86,.075,-1.44,-.8,-.1,.95],[-1.9,.07,-1.22,1.3,.4,.9]]){const o=mesh(g,M.bone,null,x,y,z);o.rotation.set(q*.4,r,q);o.scale.setScalar(s)}}
+// жилы: ползут из темноты на борта
+{const mV=mat(0x4a0d10,{shininess:90,specular:0x8a5050,flatShading:false}),go=(x,z,dx,dz,n,r)=>{const P=[];let y=.09,a=Math.atan2(dz,dx);for(let i=0;i<n;i++){P.push(V(x,y+rf(0,.012),z));a+=rf(-.55,.55);const h=Math.atan2(dz,dx);a+=(h-a)*.4;x+=Math.cos(a)*.13;z+=Math.sin(a)*.13;const ex=Math.abs(x)<2.02&&Math.abs(z)<1.86;y=ex?.008:Math.abs(x)<2.3&&Math.abs(z)<2.15?.085:-.05}
+    const g=new T.TubeGeometry(new T.CatmullRomCurve3(P),n*4,r,6),p=g.attributes.position,c=V(0,0,0),cv=new T.CatmullRomCurve3(P);for(let i=0;i<p.count;i++){const u=Math.floor(i/7)/(n*4);cv.getPointAt(Math.min(1,u),c);const k=(1-u*.82)*(1+.35*Math.sin(u*60+r*900));p.setXYZ(i,c.x+(p.getX(i)-c.x)*k,c.y+(p.getY(i)-c.y)*k,c.z+(p.getZ(i)-c.z)*k)}g.computeVertexNormals();mesh(g,mV,null)};
+  for(const s of[-1,1]){go(s*2.3,-2.1,-s,.35,9,.026);go(s*2.25,-1.9,-s*.5,1,12,.03);go(s*2.32,-1.2,-s*.25,1,13,.022);go(s*1.9,-2.12,-s,.05,6,.02);go(s*2.34,-.4,-s*.8,.5,6,.018);go(s*2.3,-1.6,-s,.5,7,.016)}}
+/* лампа гаснет: в темноте остаются только глаза. Когда свет возвращается, Костоглот уже ближе */
+const blk={k:0,t:-1,next:performance.now()+45000};
+function blkTick(t,dt){const now=performance.now(),can=mode==='play'&&ask&&!calm&&!holder&&!mnK&&!armed;if(mode!=='play')blk.next=Math.max(blk.next,now+25000);
+  if(blk.t<0){if(can&&now>blk.next){blk.t=0;blk.f=0;play('flicker',{v:.7});play('zap',{v:.35,r:.6})}else{blk.k=Math.max(0,blk.k-dt*6);return}}
+  blk.t+=dt;const u=blk.t;if(!ask&&u<2.1)blk.t=2.1;if(u>.6&&!blk.f){blk.f=1;const s=pickOf([-1,1]);play('whisper',{v:.5,r:.75,p:vKE.set(s*.5,0,.5).applyQuaternion(cam.quaternion).add(cam.position).clone(),orb:-s*2.6});play('breath',{v:.3,r:.6,at:.5,p:head})}
+  if(u>2.05&&blk.f===1){blk.f=2;if(!NET){lungeTo(1.0,30,900);hs.vr+=pickOf([-7,7]);play('growl2',{v:.6,r:.8});play('snap',{v:.6})}play('flicker',{v:.8});fx.pulse=.8}
+  blk.k=u<.4?(Math.random()<.5?.95:.1):u<2.1?1:u<2.45?(Math.random()<.45?.9:0):0;if(u>=2.45){blk.t=-1;blk.next=now+rf(55000,120000)}}
+function dreadTick(t,dt){const m=calm?0:1;blkTick(t,dt);kEyeTick(t,dt);bodyTick(t,m);hungTick(t,dt,m);const l=1-blk.k;hangL.intensity=2.2*l*mix(1,.5,gloom);hangF.intensity=1.0*l*mix(1,.3,gloom);if(blk.k>0){for(const q of lamps)q[0].intensity*=1-.97*blk.k;ambL.intensity*=1-.9*blk.k;tvL.intensity*=1-.8*blk.k;candL.intensity*=1-.85*blk.k}}
 
 
 /* ---------- Состояние эффектов ---------- */
@@ -868,7 +977,7 @@ function bloodTick(dt){
 const gl2=ren.capabilities.isWebGL2,HDR=gl2&&(ren.extensions.has('EXT_color_buffer_float')||ren.extensions.has('EXT_color_buffer_half_float'))?T.HalfFloatType:T.UnsignedByteType;
 const RT=(f,o={})=>new T.WebGLRenderTarget(4,4,{minFilter:f,magFilter:f,type:HDR,depthBuffer:false,...o});
 const rt=RT(T.NearestFilter,{depthBuffer:true}),rAO=RT(T.NearestFilter,{type:T.UnsignedByteType}),rB=[0,1,2,3].map(()=>RT(T.LinearFilter));if(gl2){rt.depthTexture=new T.DepthTexture(4,4);rt.depthTexture.type=T.UnsignedIntType}
-const U={tex:{value:rt.texture},bt:{value:tBlood},res:{value:new T.Vector2()},t:{value:0},dark:{value:0},white:{value:0},ab:{value:0},blood:{value:0},lid:{value:1.3},blur:{value:0},pulse:{value:0},gt:{value:null},vig:{value:0},gain:{value:.55+SET.br*.09},lev:{value:SET.px?15:60},ao:{value:rAO.texture},g1:{value:rB[0].texture},g2:{value:rB[2].texture},aoK:{value:0}};
+const U={tex:{value:rt.texture},bt:{value:tBlood},res:{value:new T.Vector2()},t:{value:0},dark:{value:0},white:{value:0},ab:{value:0},blood:{value:0},lid:{value:1.3},blur:{value:0},pulse:{value:0},gt:{value:null},vig:{value:0},gain:{value:.62+SET.br*.09},lev:{value:SET.px?26:80},ao:{value:rAO.texture},g1:{value:rB[0].texture},g2:{value:rB[2].texture},aoK:{value:0}};
 const pScene=new T.Scene(),pCam=new T.OrthographicCamera(-1,1,1,-1,0,1);
 pScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:U,depthTest:false,vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
 varying vec2 u;uniform sampler2D tex,bt,gt;uniform vec2 res;uniform sampler2D ao,g1,g2;uniform float t,dark,white,ab,blood,lid,blur,pulse,vig,gain,lev,aoK;
@@ -882,13 +991,14 @@ void main(){
   vec2 e=vec2(1.6/512.,1.6/320.),gr=vec2(bl(u+vec2(e.x,0.))-bl(u-vec2(e.x,0.)),bl(u+vec2(0.,e.y))-bl(u-vec2(0.,e.y)));
   vec3 g=texture2D(gt,u).rgb;float cl=smoothstep(.12,.8,g.r),cs=smoothstep(.2,.8,texture2D(gt,u+vec2(-1.6,1.6)/res).r)*(1.-cl);vec2 w=u-gr*m*.075+(g.gb-.502)*.07*step(.02,abs(g.g-.502)+abs(g.b-.502));vec2 o=c*(.0035+ab*.03)*r2*8.;
   vec3 k=vec3(texture2D(tex,w+o).r,texture2D(tex,w).g,texture2D(tex,w-o).b);
+  if(aoK>0.&&blur<.01){vec2 e1=1./res;vec3 a1=texture2D(tex,w+vec2(e1.x,0.)).rgb,a2=texture2D(tex,w-vec2(e1.x,0.)).rgb,a3=texture2D(tex,w+vec2(0.,e1.y)).rgb,a4=texture2D(tex,w-vec2(0.,e1.y)).rgb,lw=vec3(.3,.59,.11);float l0=dot(k,lw),l1=dot(a1,lw),l2=dot(a2,lw),l3=dot(a3,lw),l4=dot(a4,lw),mx=max(l0,max(max(l1,l2),max(l3,l4))),mn=min(l0,min(min(l1,l2),min(l3,l4)));k=mix(k,(a1+a2+a3+a4+k)*.2,smoothstep(.12,.45,(mx-mn)/(mx+.06))*.75);}
   if(blur>.01){vec2 d=vec2(cos(t*1.3),sin(t*1.7)*.6)*.022*blur;k=k*.4+texture2D(tex,w+d).rgb*.3+texture2D(tex,w-d).rgb*.3;}
   // тени от соприкосновения: сглаживаем узор 4 на 4, не залезая за край предмета
   if(aoK>0.){vec2 a0=texture2D(ao,w).rg;float s=0.,n=0.;for(int j=0;j<4;j++)for(int i=0;i<4;i++){vec2 q=texture2D(ao,w+(vec2(float(i),float(j))-1.5)/res).rg;float g_=max(0.,1.-abs(q.g-a0.g)*60.);s+=q.r*g_;n+=g_;}float A=n>0.?s/n:a0.r;k*=mix(vec3(1.),mix(vec3(A*A,A*A*.94,A*A*.92),vec3(1.),smoothstep(.75,1.6,dot(k,vec3(.33)))),aoK);}
   k+=texture2D(g1,w).rgb*.42+texture2D(g2,w).rgb*.5;{float y=dot(k,vec3(.3,.59,.11));vec3 a=1.-exp(-k*1.22);k=mix(a,min(k*(1.-exp(-y*1.22))/max(y,.001),vec3(1.)),.6);}
   k=pow(max(k,0.),vec3(.78));k*=1.-smoothstep(.1,.62,r2*2.1)*vig*.76;k*=1.-vig*.12;k*=1.-cs*.6;k=mix(k,k*.6+vec3(.55,.52,.5),cl*.82);k*=1.+(g.g-.502)*.7;
-  float l=dot(k,vec3(.3,.59,.11));k=mix(vec3(l),k,.9-blur*.3);k*=mix(vec3(.93,1.,1.04),vec3(1.06,.98,.92),smoothstep(.05,.55,l));
-  k=(k-.5)*1.34+.425;k*=1.-r2*1.2;
+  float l=dot(k,vec3(.3,.59,.11));k=mix(vec3(l),k,.94-blur*.3);k*=mix(vec3(.93,1.,1.04),vec3(1.03,.98,.92),smoothstep(.05,.55,l));{float rd=smoothstep(.02,.22,k.r-max(k.g,k.b)*1.25),y=dot(k,vec3(.3,.59,.11));k=mix(mix(vec3(y)*vec3(.95,1.,.97),k,.5),k,rd);}
+  k=(k-.5)*1.42+.41;k*=1.-r2*1.5;
   // свет проходит сквозь слой: тонкий край алый и прозрачный, толща почти чёрная, сверху мокрый блик
   vec3 bk=k*exp(-vec3(.55,5.2,4.6)*(.35+th*2.6))+vec3(.17,.004,.008)*(1.-exp(-th*3.))*(1.-th*.62);bk*=1.-.38*(1.-smoothstep(0.,.13,f-lo));
   vec3 nn=normalize(vec3(-gr*2.6,1.));float sp=pow(max(dot(nn,normalize(vec3(-.42,.62,.66))),0.),26.),rm=max(0.,nn.y)*(1.-nn.z);
@@ -956,7 +1066,7 @@ if(document.fonts)document.fonts.load('800 58px Handjet','БОЕВОЙ').then(()
 
 /* ---------- Движение и камера ---------- */
 const tw=new Set();
-function tween(ms,fn){return new Promise(r=>{const t={s:performance.now(),ms,fn};tw.add(t);setTimeout(()=>{tw.delete(t);fn(1);r()},ms)})}
+function tween(ms,fn){return new Promise(r=>{const t={s:performance.now(),ms,fn,end(){clearTimeout(t.id);if(tw.delete(t)){fn(1);r()}}};tw.add(t);t.id=setTimeout(t.end,leaveQ?0:ms)})}
 const CAMS=()=>({nailp:[.35,1.5,2.35,0,.2,.45],nailb:[.35,1.25,.85,0,.3,-1.2],bj:[0,1.78,3.05,0,.44,-.9],bjd:[0,1.8,2.55,0,.24,-.85],bjp:[0,1.25,2.75,0,.5,-.6],bjb:[.6,1.25,1.75,0,.6,-1.7],bjx:[0,.95,2.35,0,.5,0],seat:[0,2.02,3.1,0,.24,-.95],shells:[0,1.15,1.15,0,.26,-.8],title:H<480?[-.1,.86,.98,-.02,.79,-.8]:[.1,1.02,1.55,.2,.84,-.8],tvset:H<480?[-.59,.75,.63,-.65,.745,-.5]:[-.56,.79,.83,-.64,.76,-.5],face:[0,1.5,1.7,0,.8,-2],bjbn:[.12,1.5,2.35,0,.72,-1.5],bjf:[.1,1.42,.75,0,.86,-2.4],rake:[0,1.9,2.9,-.3,.2,-.6],barrel:[.42,1.95,1.95,-.08,.8,-1.4],feed:[.22,1.08,.55,.03,.42,-1.02],drum:[.1,1.06,-.32,-.05,.8,-1.2],deal:[0,1.72,2.55,0,.26,-1],join:[.75,1.05,.62,.22,.08,-.62],sawb:[.95,.72,.2,.26,.1,-.72],sawp:[.78,.98,1.25,.22,.06,.25],aim:[0,1.98,3.1,0,.72,-2],bench:[.15,1.35,1.15,-.05,.66,-1.5],spin:[-.02,1.18,.42,-.34,.8,-1.4],back:[.25,2.1,3.5,.6,3.4,-1],floor:[-.6,.3,1.75,.15,.62,-2.3],look:[0,1.95,3,0,.75,-.8]});
 const handL=new T.PointLight(0xffc8a4,0,2.8);scene.add(handL);
 let shot='title',camK=3.6;const cp=V(0,1.7,2.8),cl=V(0,.4,-1.1),tmp=V(0,0,0);
@@ -1197,7 +1307,7 @@ function frame(now){
   breathe(now);earTick(dt);
   if(fx.hb>0&&t>hbNext){hbNext=t+mix(1.15,.72,fx.hb);play('heart',{v:.35+.6*fx.hb,wet:0});setTimeout(()=>{fx.pulse=Math.max(fx.pulse,.55*fx.hb)},250)}
   physUpdate(dt*fx.ts);sparkUpdate(dt);bloodUpdate(dt*fx.ts);bloodTick(dt);for(const q of puffs)if(q.visible){q.life-=dt*fx.ts;if(q.life<=0){q.visible=false;continue}const u=1-q.life/q.max;q.v.multiplyScalar(1-dt*2.4*fx.ts);q.position.addScaledVector(q.v,dt*fx.ts);q.position.y+=dt*.05;q.scale.setScalar(q.s*(1+u*q.gr*3));q.material.opacity=q.o*(1-u)*Math.min(1,u*14)}
-  headUpdate(t,dt*(fx.ts<1?.5:1),m);if(NET&&foe.made)foeUpdate(t,dt*(fx.ts<1?.6:1),m);roomUpdate(t,dt);fireTick(t,dt*fx.ts,now);if(rig.visible)sawTick(t,dt*fx.ts);else if(bladeGain)bladeGain.value*=.9;
+  headUpdate(t,dt*(fx.ts<1?.5:1),m);if(NET&&foe.made)foeUpdate(t,dt*(fx.ts<1?.6:1),m);roomUpdate(t,dt);dreadTick(t,dt);fireTick(t,dt*fx.ts,now);if(rig.visible)sawTick(t,dt*fx.ts);else if(bladeGain)bladeGain.value*=.9;
   menuTick(t,dt);const c=JF&&(GM!=='bj'||JCAM[shot])?jcam(shot):CAMS()[shot],k=1-Math.exp(-rdt*camK);cp.lerp(tmp.set(c[0],c[1],c[2]),k);cl.lerp(tmp.set(c[3],c[4],c[5]),k);
   for(let n=0;n<4;n++){const h=dt/4;for(const[a,s,d]of[['x',90,10],['y',80,9],['z',70,9],['p',80,9],['r',60,8]]){cs['v'+a]+=(-s*cs[a]-d*cs['v'+a])*h;cs[a]+=cs['v'+a]*h}}
   const q=fx.shake*fx.shake*.05*m,br=Math.sin(t*1.6)*.008*m*(1+fx.hb);
@@ -1290,7 +1400,7 @@ async function useCard(w,i){
   if(id==='phone'){const L=G.sh.map((q,i)=>i).filter(i=>i&&!G.sh[i]['k'+w]),i=gpick(L),q=G.sh[i];q['k'+w]=true;fx.flick=1;play('zap',{v:.4});play('whisper',{v:.8});await sleep(700);
     if(mine){const W=VOX['w_'+(i+1)];say(`Голос из динамика: «${W}: ${q.l?'боевой':'пустой'}».`);await speak(['w_'+(i+1),q.l?'w_l':'w_b'],true)}else{fx.lean=.2;say('Костоглот слушает шёпот в проводах.');await sleep(1100);fx.lean=0}}
   if(id==='spin'){await shake(w);const l=G.sh.map(q=>q.l);for(let i=l.length-1;i>0;i--){const j=gr(i+1);[l[i],l[j]]=[l[j],l[i]]}G.sh=l.map(v=>({l:v,o:v}));G.pk=G.bk=false;say('Патроны перемешаны. Всё, что было известно, забудь.')}
-  if(id==='doll'){me.doll=true;await dollUp(w);say(mine?'Кукла села рядом. Твоя рана станет и его раной.':'Костоглот посадил куклу. Ранишь его, ранишь и себя.');if(!mine)bark('m_doll')}
+  if(id==='doll'){me.doll=true;await dollUp(w);say(mine?'Кукла упала к тебе. Твоя рана станет и его раной.':'У Костоглота кукла. Ранишь его, ранишь и себя.');if(!mine)bark('m_doll')}
   if(id==='fire'){if(!(en.cards.length&&yell('p_burn',other(w),.7,.5))&&!mine)bark('m_fire');const k=Math.min(2,en.cards.length),c2=[];for(let q=0;q<k;q++){const z=gr(en.cards.length);en.cards.splice(z,1);const m=view[other(w)].splice(z,1)[0];m.held=true;c2.push(m)}await Promise.all(c2.map(burnFlat));say(mine?`Сгорело карт у Костоглота: ${k}.`:`Сгорело твоих карт: ${k}.`)}
   if(id==='greed'||id==='pact'){if(id==='pact'){say(mine?'Жизнь отдана.':'Костоглот отдаёт жизнь.');await ache(w);await sleep(200)}shot='deal';await deckUp();await dealTo(w,id==='pact'?3:2,.85);await deckDown();shot='seat';say(mine?'Новые карты твои.':'Костоглот набрал карт.')}
   if(id==='nail'){if(!mine)bark('m_nail');await nailsDown(other(w));en.nail=true;say(mine?'Карты Костоглота прибиты. На один ход.':'Твои карты прибиты на один ход.')}
@@ -1336,17 +1446,17 @@ async function shoot(w,t){
   if(!rev){if(pw){shot='seat';if(NET&&self&&pw==='b'){R.hold(g.g,g.grip.ft,300,.05);pairs.b[1].sup='';grip('b','bup')}gunGo(pw==='p'?'hold':'bup',300,.02);await sleep(230);await rack(()=>toss(s.l,s.l))}else{g.pump.position.x=.35;toss(s.l,s.l);play('pumpback');await tween(200,a=>{g.pump.position.x=(.35)+.15*a});play('pumpfwd')}}
   shot='seat';if(pw)await layDown(430);if(kill0())letGoSoft();
   if(rev&&self&&!s.l&&G[w].cards.length<HAND){await deckUp();await dealTo(w,1,.75);await deckDown()}
-  if(G.p.hp>0&&G.b.hp>0&&!(self&&!s.l)){
+  hotS=!self&&s.l;if(G.p.hp>0&&G.b.hp>0&&!(self?!s.l:s.l)){
     const o=other(w);if(G[w].nail){G[w].nail=false;await nailsUp(w)}
     if(G[o].chain){G[o].chain=false;chainFx(o,false);ui();if(G.sh.length){say(o==='p'?'Ты в цепях. Костоглот ходит снова.':'Костоглот в цепях. Твой ход снова.');await sleep(1000)}}
     else G.turn=o;
   }
   ui();
 }
-const kill0=()=>G.b.hp<=0;
+let hotS=false;const AGAIN=()=>hotS?'Боевой! Стреляй ещё, пока не будет пусто.':'Снова твой ход.';const kill0=()=>G.b.hp<=0;
 async function beastMove(){
-  await sleep(420);
-  if(Math.random()<.25)await talk('m_t'+(1+rnd(9)));
+  await sleep(420);if(hotS){say('Боевой! Костоглот стреляет ещё.');await sleep(500)}
+  else if(Math.random()<.25)await talk('m_t'+(1+rnd(9)));
   for(let guard=0;guard<18&&G.sh.length&&G.p.hp>0&&G.b.hp>0;guard++){
     const b=G.b,p=G.p,has=id=>b.cards.includes(id)&&!blocked('b',id),use=id=>useCard('b',b.cards.indexOf(id));
     // Костоглот честно считает патроны и не подглядывает в ствол
@@ -1392,11 +1502,11 @@ async function run(){
       const a=await playerMove();
       if(a.restart){hush();G=fresh(0);reset();ui();continue}
       if(a.quit)return title();if(a.idle){await idleKill();return end(false)}if(a.t)await shoot('p',a.t);else await useCard('p',a.i);
-      if(G.turn==='p'&&a.t&&G.sh.length&&G.p.hp>0&&G.b.hp>0){await sleep(250);say('Снова твой ход.')}
+      if(G.turn==='p'&&a.t&&G.sh.length&&G.p.hp>0&&G.b.hp>0){await sleep(250);say(AGAIN())}
     }else{await beastMove();if(G.turn==='p'&&G.sh.length&&G.p.hp>0&&G.b.hp>0){await sleep(400);say(YOURS())}}
   }
 }
-const RDUEL='<p><b>Дуэль.</b> Оружие меняется с каждой зарядкой. В дробовике вперемешку красные боевые и синие холостые, в револьвере шесть гнёзд, и часть пустые. Сколько каких, видно только при зарядке: запоминай.</p><p>Выстрелил в себя пустым: ходишь ещё раз. Револьвер вдобавок даёт карту. Иначе ход переходит.</p><p>Карт за ход можно сыграть сколько угодно. Наведи на карту, чтобы прочитать, и нажми, чтобы сыграть. На телефоне: первое касание читает, второе играет. С клавиатуры: 1–6 карты, A в себя, D в него.</p>',
+const RDUEL='<p><b>Дуэль.</b> Оружие меняется с каждой зарядкой. В дробовике вперемешку красные боевые и синие холостые, в револьвере шесть гнёзд, и часть пустые. Сколько каких, видно только при зарядке: запоминай.</p><p>Попал в него боевым: стреляешь ещё, и так пока не будет пусто. Выстрелил в себя пустым: тоже ходишь ещё раз, а револьвер вдобавок даёт карту. Иначе ход переходит. Для Костоглота правила те же.</p><p>Карт за ход можно сыграть сколько угодно. Наведи на карту, чтобы прочитать, и нажми, чтобы сыграть. На телефоне: первое касание читает, второе играет. С клавиатуры: 1–6 карты, A в себя, D в него.</p>',
 RBJ='<p><b>Очко с пилами.</b> Набери больше, чем Костоглот, но не больше 21. Картинки по 10, туз 11 или 1. Он добирает до 17.</p><p>Кто проиграл раздачу, к тому пилы едут на столько шагов, какая ставка. До каждого по четыре шага. Каждые три раздачи ставка растёт, удвоить можно на первых двух картах, а 21 сразу с раздачи идёт за две ставки.</p><p>С клавиатуры: 1 ещё, 2 хватит, 3 удвоить.</p>',RNET='<p><b>Вдвоём.</b> Та же дуэль, но напротив живой соперник, а Костоглот заряжает, раздаёт и судит. Первым ходите по очереди. Игра до двух побед.</p>',RNBJ='<p><b>Очко вдвоём.</b> Набери больше соперника, но не больше 21. Картинки по 10, туз 11 или 1. Вторая карта соперника закрыта до вскрытия. Первым ходите по очереди.</p><p>Кто проиграл раздачу, к тому пилы едут на столько шагов, какая ставка. До каждого по четыре шага. Каждые три раздачи ставка растёт. Удвоить можно на первых двух картах и только один раз за раздачу на двоих, а 21 сразу с раздачи идёт за две ставки.</p><p>С клавиатуры: 1 ещё, 2 хватит, 3 удвоить.</p>',RIDLE='<p><b>Не засыпай.</b> Если долго ничего не делать, Костоглот сначала злится, потом предупреждает, а потом убивает. В настройках и правилах время стоит.</p>',RULES=()=>NET?GM==='bj'?RNBJ:RDUEL+RNET:mode==='pre'||mode==='start'?RDUEL+RBJ+RIDLE+(canNet?RNET+RNBJ:''):(GM==='bj'?RBJ:RDUEL)+RIDLE;
 const INTRO=$('txt').innerHTML,wins=()=>best?'Побед: '+best:'';
 function panelUp(title,html,go,again,full){$('set').hidden=true;$('setb').hidden=mode!=='start';$('ttl').textContent=title;$('txt').innerHTML=html;$('go').textContent=go;$('again').hidden=!again;$('rul').hidden=mode!=='start';$('go').hidden=$('pickm').hidden=false;$('lob').hidden=true;$('go2').hidden=mode!=='start'&&mode!=='end';$('go3').hidden=!canNet||$('go2').hidden;$('menu').hidden=!again;$('rec').textContent=wins();$('over').classList.toggle('full',!!full);$('over').hidden=false;$('go').focus({preventScroll:true})}
@@ -1640,20 +1750,22 @@ const dollM={};{
     for(const[x,y,a,b,m]of[[.022,.118,-.5,.35,M.red],[-.03,.17,-.2,-.5,M.brass],[.05,.075,.3,.7,M.blue],[-.044,.335,-.7,-.5,M.red],[.012,.075,.2,-.1,M.bone]]){const n=new T.Group();n.position.set(x,y,sz(x,y)-.004);n.rotation.set(a,b,0);g.add(n);mesh(cyl(.0019,.0019,.062,6),M.metal,n,0,0,.031,false).rotation.x=PI2;mesh(new T.SphereGeometry(.0088,10,8),m,n,0,0,.064)}
     g.scale.setScalar(1.42);g.rotation.set(-.1,w==='b'?.1:.42,0);g.visible=false;scene.add(g);dollM[w]=g}}
 const dollAt=w=>w==='b'?V(0,0,-1.14):V(-.94,0,-.2);
-// рука ныряет под стол, достаёт куклу, показывает и усаживает
+// кукла срывается из темноты под потолком, шлёпается на стол и сама рывками садится
+const dollR=mesh(cyl(.0055,.0055,5,5),mat(0x8a7048,{flatShading:false}),null,0,0,0);dollR.visible=false;
 async function dollUp(w){
-  if(NET){judge(true);JG.add(dollM[w])}const g=dollM[w],h=w==='p'?HL:HR,s=h.side,p=JF?JG.worldToLocal(dollAt(w)):dollAt(w),r1=g.rotation.clone(),q1=g.quaternion.clone();if(JF)q1.premultiply(isq(JG.quaternion));play('creak3',{v:.4});
-  // рука уходит за дальний борт, нащупывает куклу внизу и поднимает её над краем
-  await handVia(h,[...over(s),V(s*.8,-.42,-3)],eul(.75,0,0),HP.open,520);g.position.set(s*.8,-.6,-2.78);g.quaternion.copy(eul(.2,-s*.4,s*.5));g.visible=true;h.hold(g,{id:'do'+s,p:V(0,.14,-.01),a:V(0,1,0),r:.052,n:V(-s,0,.25).normalize(),d:V(0,-.3,1).normalize(),dz:.13,fix:{}},1,0);await sleep(90);play('whisper',{v:.6});
-  const b=V(s*.24,.5,-1.5),qb=eul(-.05,-s*.15,-s*.08);await objVia(g,[V(s*.8,.3,-2.78),V(s*.6,.62,-2.2),b],qb,720);
-  await tween(420,t=>{g.quaternion.copy(qb).multiply(eul(0,0,Math.sin(t*Math.PI*3)*.16*(1-t)));g.position.y=b.y+Math.sin(t*Math.PI)*.03});
-  const mine=w==='p'&&!JF,c=mine?V(p.x-.02,0,p.z-.32):p,qc=q1;await objVia(g,[c.clone().lerp(b,.4).add(V(0,.12,0)),c.clone()],qc,480);
-  play('cardput',{v:.9,r:.6});play('putdown',{v:.3});await tween(150,t=>{g.scale.y=1.42*(1-.07*Math.sin(t*Math.PI))});
-  if(!mine){if(JF)g.quaternion.copy(q1);else g.rotation.copy(r1);release(h,REL,V(s*.08,.07,-.05));await sleep(170);goHome(h,460);if(JF){scene.add(g);g.position.copy(dollAt(w));g.rotation.copy(r1);judge(false)}return}
-  // лёгкий толчок к твоей стороне: кукла проезжает чуть-чуть, качнулась и стоит
-  await sleep(140);let let1=false;play('slide',{v:.5,r:1.15});
-  await tween(340,t=>{const e=1-Math.pow(1-t,2.4);g.position.lerpVectors(c,p,e);g.quaternion.copy(q1).multiply(eul(-.09*Math.sin(Math.PI*Math.min(1,t*1.3)),0,0));if(!let1&&e>.62){let1=true;release(h,PUSH,V(s*.05,.08,-.04)).then(()=>goHome(h,460))}});
-  await tween(320,t=>{g.quaternion.copy(q1).multiply(eul(Math.sin(t*Math.PI*3)*.06*(1-t),0,0))});if(JF){scene.add(g);g.position.copy(dollAt(w));judge(false)}else g.position.copy(p);g.rotation.copy(r1);await sleep(120)}
+  const g=dollM[w],p=dollAt(w),r1=g.rotation.clone(),q1=g.quaternion.clone(),sd=w==='p'?1:-1,s0=shot;
+  shot='look';camK=4.5;play('creak3',{v:.5,p:V(p.x,3.4,p.z)});play('whisper',{v:.6,p:V(p.x,2.6,p.z)});fx.flick=Math.max(fx.flick,.5);await sleep(620);
+  g.position.set(p.x,4.4,p.z);g.visible=true;dollR.visible=true;play('chainoff',{v:.35,r:1.4,p:V(p.x,3.6,p.z)});play('whiz',{v:.4,r:.7,p:V(p.x,3.4,p.z),to:p,ms:380});
+  const lay=q1.clone().multiply(eul(-1.38,0,sd*.5)),q0=q1.clone().multiply(eul(.5,sd*2.2,sd*.9));
+  await tween(390,t=>{g.position.y=.05+4.35*(1-t*t);g.quaternion.copy(q0);T.Quaternion.slerp(q0,lay,g.quaternion,ezin(t));dollR.position.set(p.x,g.position.y+2.95,p.z);if(t>.5&&shot==='look'){shot='seat';camK=7}});
+  play('putdown',{v:1,r:.6,p,sl:.2});play('fall',{v:.7,r:1.2,p});play('snap',{v:.7,at:.03,p});play('cardput',{v:.8,r:.5,p});punch(0,3,rf(-1.5,1.5));fx.shake=Math.max(fx.shake,.5);fx.flick=Math.max(fx.flick,.35);if(!holder)kick(0,.9,rf(-1,1));
+  for(let i=0;i<3;i++)puff(V(p.x+rf(-.1,.1),.04,p.z+rf(-.06,.1)),V(rf(-.6,.6),.3,rf(-.3,.6)),3,{c:0x7a6650,s:.15,g:1.4,life:1,o:.5});
+  tween(420,t=>{const y=dollR.position.y;dollR.position.y=y+ezin(t)*.5;dollR.rotation.z=Math.sin(t*22)*.02*(1-t)}).then(()=>{dollR.visible=false;dollR.rotation.z=0});
+  await tween(230,t=>{g.position.y=.05+Math.abs(Math.sin(t*Math.PI))*.13*(1-t*.4);g.quaternion.copy(lay).multiply(eul(0,Math.sin(t*Math.PI)*.35*sd,0))});await sleep(calm?200:560);
+  // садится: рывок, пауза, рывок. Голова доворачивается последней
+  let a=0;for(const[k,ms,ps]of[[.22,60,170],[.3,50,120],[.72,75,210],[1.08,80,60],[1,110,120]]){const b=a;play('snap',{v:.28+.2*k,r:rf(1.2,1.6),p});await tween(ms,t=>{const e=mix(b,k,ezio(t));T.Quaternion.slerp(lay,q1,g.quaternion,Math.min(1,e));if(e>1)g.quaternion.multiply(eul((e-1)*2,0,0));g.position.y=.05*(1-Math.min(1,e))});a=k;await sleep(ps)}
+  play('teeth',{v:.25,r:1.5,p});await tween(110,t=>{g.quaternion.copy(q1).multiply(eul(0,-sd*.55*ezio(t),sd*.12*ezio(t)))});await sleep(190);await tween(90,t=>{g.quaternion.copy(q1).multiply(eul(0,-sd*.55*(1-ezio(t)),sd*.12*(1-ezio(t))))});
+  g.position.copy(p);g.rotation.copy(r1);camK=3.6;await sleep(150)}
 async function dollBreak(w){const g=dollM[w],a=g.position.clone(),r=g.rotation.clone();play('whisper',{v:1,r:.7,p:a,orb:2.2});await tween(520,t=>{g.position.set(a.x+rf(-.012,.012)*t,a.y+.12*ezio(t),a.z);g.rotation.y=r.y+Math.sin(t*30)*.3*t});play('snap',{v:1,p:a});play('burn',{v:.7,p:a});sparks(g.position.clone().add(V(0,.2,0)),V(0,.5,0),16);puff(g.position.clone().add(V(0,.15,0)),V(0,.6,0),6,{c:0x3a2c26,s:.22,g:1,life:1.4,o:.9});g.visible=false;g.rotation.copy(r)}
 
 
@@ -1964,9 +2076,9 @@ function foeMake(){
   foe.lt=new T.Object3D();foe.lt.position.copy(HEAD);scene.add(foe.lt);foe.jl=new T.PointLight(0xffa080,0,3);foe.jl.position.set(-1.35,1.8,-.1);scene.add(foe.jl);
   foe.hr=[HL,HR].map((h,i)=>{const s=i?1:-1,q=eul(.3,-s*.5,s*.06,'YXZ');return{solo:h.rest,net:()=>({P:V(s*(G&&G.b.shield?.66:.5),.255+Math.sin(performance.now()/900+s)*.005*(calm?0:1),-1.72),Q:q})}});
   // угол у левого борта: колонки, усилитель, провода и всё, что стояло на месте Костоглота
-  scene.updateMatrixWorld(true);const V0=new T.Box3(V(-3.3,-.6,-1.6),V(-1.8,2.7,.75));foe.junk=scene.children.filter(c=>{if(c.isLight||c===head||c===JG||c===g||[...hands.map(h=>h.g),...head.neck,...arms.flatMap(a=>[a.f,a.u])].includes(c))return false;const q=new T.Box3().setFromObject(c),z=q.getSize(V(0,0,0));return!q.isEmpty()&&q.intersectsBox(V0)&&(q.max.x<-1.3&&z.x<2.4&&z.z<2.5&&(q.max.y>.13||q.max.y<-.25)&&q.min.x>-3.62&&z.y<4)});
+  scene.updateMatrixWorld(true);const V0=new T.Box3(V(-3.3,-.6,-1.6),V(-1.8,2.7,.75));foe.junk=scene.children.filter(c=>{if(c.isLight||c===head||c===kBody||c===eyeM||hung.includes(c)||c===JG||c===g||[...hands.map(h=>h.g),...head.neck,...arms.flatMap(a=>[a.f,a.u])].includes(c))return false;const q=new T.Box3().setFromObject(c),z=q.getSize(V(0,0,0));return!q.isEmpty()&&q.intersectsBox(V0)&&(q.max.x<-1.3&&z.x<2.4&&z.z<2.5&&(q.max.y>.13||q.max.y<-.25)&&q.min.x>-3.62&&z.y<4)});
   // стена, плакаты, трубы и полка за его спиной уходят в черноту, шея и руки тают в ней слоями
-  for(const c of scene.children){if(c.isLight||c===head||c===JG||c===g||foe.junk.includes(c))continue;const q=new T.Box3().setFromObject(c);if(!q.isEmpty()&&q.max.x<-2.6)foe.junk.push(c)}
+  for(const c of scene.children){if(c.isLight||c===head||c===kBody||c===eyeM||c===JG||c===g||foe.junk.includes(c))continue;const q=new T.Box3().setFromObject(c);if(!q.isEmpty()&&q.max.x<-2.6)foe.junk.push(c)}
   const tD=canvasTex(128,128,(x,w,h)=>{const im=x.createImageData(w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const u=Math.abs(i/63.5-1),v=Math.abs(j/63.5-1);im.data[(j*w+i)*4+3]=255*step(1,.62,u)*step(1,.62,v)}x.putImageData(im,0,0)});
   foe.dk=new T.Group();JG.add(foe.dk);[[-2.86,.22],[-2.98,.34],[-3.1,.45],[-3.22,.6],[-3.36,.8],[-3.5,1]].forEach(([z,a],i)=>{const p=mesh(new T.PlaneGeometry(6.4,5.6),new T.MeshBasicMaterial({map:tD,color:0,transparent:true,opacity:a,depthWrite:false,fog:false,side:T.DoubleSide}),foe.dk,0,.8,z,false);p.receiveShadow=false;p.renderOrder=20-i});
   scene.traverse(o=>{if(o.isMesh&&Math.abs(o.position.x+1.72)<.01&&Math.abs(o.position.z-.12)<.01&&o.parent===scene)foe.junk.push(o)});
@@ -1977,7 +2089,7 @@ function foeSkin(gl){FH.forEach((h,i)=>{for(const o of h.bones)o.visible=!gl;for
 // соперник садится напротив, Костоглот у левого борта; в обычной игре всё возвращается
 function foeSeat(on){
   if(on)foeMake();if(!foe.made)return;judge(false);rake.visible=false;foe.g.visible=on;foe.fall=foe.k=0;foeSkin(on);for(const h of[JL,JR])h.g.visible=on;for(const a of foe.jarms)a.f.visible=a.u.visible=on;for(const o of foe.junk)o.visible=!on;foe.dk.visible=on;
-  const P=on?JG:scene;P.add(head,...head.neck);front.target=on?foe.lt:head;foe.jl.intensity=on?1.6:0;hands.length=arms.length=2;if(on){hands.push(JL,JR);arms.push(...foe.jarms)}else for(const m of foe.mask)seat(m);
+  const P=on?JG:scene;P.add(head,kBody,...head.neck);front.target=on?foe.lt:head;foe.jl.intensity=on?1.6:0;hands.length=arms.length=2;if(on){hands.push(JL,JR);arms.push(...foe.jarms)}else for(const m of foe.mask)seat(m);
   for(const h of FH){h.P.copy(h.rest().P);h.go(h.rest,HP.rest,1,0).then(()=>{h.home=true})}}
 // ход Костоглота: общие движения с оружием и колодой переходят к его рукам и его системе координат
 function judge(on){if(JF===on)return;JF=on;[HL,HR]=on?[JL,JR]:FH;pairs.b=[HL,HR];const P=on?JG:scene;for(const k in GUN)P.attach(GUN[k].g);if(cutPc)P.attach(cutPc);GR.t0=0;GR.ms=1;const o=gpose('rest');if(GR.key==='rest'){GR.P.copy(o.P);GR.Q.copy(o.Q);gunUpdate(performance.now(),.001)}}
@@ -2017,7 +2129,7 @@ const netBark=k=>k.split('|').map(q=>q[1]==='_'&&'jo'.includes(q[0])?q:NBMAP[q])
 
 /* ---------- Онлайн: связь напрямую между двумя браузерами ---------- */
 // По сети ходят только ходы. Случайность у обоих из одного зерна, поэтому партия считается одинаково с двух сторон.
-const PJS='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js',ABC='ABCDEFGHKMNPRSTUVWXYZ23456789',NVER=2,WAIT=40;
+const PJS='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js',ABC='ABCDEFGHKMNPRSTUVWXYZ23456789',NVER=3,WAIT=40;
 const canNet=!window.claude&&/^https?:$/.test(location.protocol);
 const seedR=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 let pjs=null;const loadPeer=()=>pjs||(pjs=new Promise((r,x)=>{if(window.Peer)return r();const s=document.createElement('script');s.src=PJS;s.onload=()=>r();s.onerror=()=>{pjs=null;x(new Error('lib'))};document.head.append(s)}));
@@ -2103,7 +2215,7 @@ async function runNet(){
       if(a.h!==absSt()||!okAct(a)){console.warn('разошлись',a.h,absSt());N.send({t:'rs',e:++N.ep});N.q=[];say('Стол качнулся. Раунд заново.');await sleep(900);again();continue}
       a=a.s?{t:a.s}:{i:a.i}}
     const tw_=G.turn;stepR();if(a.t)await shoot(w,a.t);else await useCard(w,a.i);
-    if(NET!==N)return;if(G.sh.length&&G.p.hp>0&&G.b.hp>0){if(a.t){await sleep(250);say(G.turn===tw_&&tw_==='p'?'Снова твой ход.':TURN());if(G.turn!==tw_)bark(G.turn==='p'?'j_you':'j_him',.3)}else if(w==='b'){await sleep(250);say(TURN())}}
+    if(NET!==N)return;if(G.sh.length&&G.p.hp>0&&G.b.hp>0){if(a.t){await sleep(250);say(G.turn===tw_&&tw_==='p'?AGAIN():hotS&&G.turn==='b'?'Боевой! Соперник стреляет ещё.':TURN());if(G.turn!==tw_)bark(G.turn==='p'?'j_you':'j_him',.3)}else if(w==='b'){await sleep(250);say(TURN())}}
   }
 }
 function endNet(N,win,gone){
@@ -2304,7 +2416,7 @@ let setFrom='start';
 function setOpen(){if(mode!=='start'&&mode!=='play')return;setFrom=mode;mode='set';$('over').hidden=true;$('set').hidden=false;setFill();$('s_vol').focus({preventScroll:true})}
 function setClose(){if(mode!=='set')return;mode=setFrom;$('set').hidden=true;if(mode==='start'){$('over').hidden=false;$('setb').focus({preventScroll:true})}else $('snd').focus({preventScroll:true})}
 function setFill(){for(const k of['vol','vox','sfx','bg','br']){$('s_'+k).value=SET[k];$('v_'+k).textContent=SET[k]}$('s_sh').checked=SET.sh;$('s_px').checked=SET.px;$('s_fs').hidden=!document.fullscreenEnabled;$('s_fs').textContent=document.fullscreenElement?'выйти из полного экрана':'во весь экран'}
-function setApply(){mute=!SET.vol;calm=!SET.sh;U.gain.value=.55+SET.br*.09;U.lev.value=SET.px?15:60;if(ac)setGain();try{localStorage.setItem('kostoglot-set',JSON.stringify(SET))}catch(e){}}
+function setApply(){mute=!SET.vol;calm=!SET.sh;U.gain.value=.62+SET.br*.09;U.lev.value=SET.px?26:80;if(ac)setGain();try{localStorage.setItem('kostoglot-set',JSON.stringify(SET))}catch(e){}}
 $('set').addEventListener('input',e=>{const k=e.target.id.slice(2);if(e.target.type==='range'){SET[k]=+e.target.value;$('v_'+k).textContent=SET[k]}else{SET[k]=e.target.checked}audio();setApply();if(k==='px')resize();if(k==='br'||e.target.type==='checkbox')play('dry',{v:.3,r:1.5})});
 $('set').addEventListener('change',e=>{const k=e.target.id.slice(2);if(k==='vox'||k==='vol'){if(performance.now()>vFree)speak(['m_t3'])}else if(k==='sfx')play('hammer',{v:1})});
 $('s_bk').onclick=()=>{audio();setClose()};$('setb').onclick=()=>{audio();setOpen()};$('snd').onclick=()=>{audio();setOpen()};
@@ -2389,7 +2501,7 @@ function reset(){
   glass(G.p.max-G.p.hp);cleanBlood();lidTok++;Object.assign(fx,{dark:0,roll:0,hide:0,gl:0,lean:0,open:0,blood:0,bloodBase:0,run:0,blur:0,sc:0,lunT:0,lun:0,hop:0,lid:1.3,ts:1,zoom:1,hb:0});holder=null;GR.sway=0;GR.flip=0;GR.tw=0;GR.of.set(0,0,0);HL.fing=false;setW(G.w||'shot');sawn(false);if(G.dmg>1)sawn(true);GUN.rev.crane.rotation.x=0;gunSet('rest');clearSpent();shot='seat';camK=3.6;layout();rebuild();syncSkull();
   for(const h of hands){h.fast=14;h.vk='';h.sq=0;h.load=null;goHome(h,300)}for(const w of['p','b']){chains[w].visible=G[w].chain;plates[w].visible=false;if(G[w].shield)plateUp(w);dollM[w].visible=!!G[w].doll;dollM[w].position.copy(dollAt(w));nailM[w].visible=false;G[w].nail=false}
 }
-function begin(state,gm){fireWarm();
+function begin(state,gm){hotS=false;leftT=0;quitAsk(false);blk.next=performance.now()+rf(40000,70000);fireWarm();
   if(state&&state.bj)gm='bj';const fm=menuOff();mode='play';$('over').hidden=$('set').hidden=true;$('game').hidden=false;shut('p');shut('b');hush();prep();aimW='';deck.visible=false;deckOn=false;sawNear=0;hitL.intensity=0;const was=GM;GM=gm||GM;for(const w of['p','b'])view[w].splice(0).forEach(c=>scene.remove(c));
   if(GM==='bj'){G=fresh(0);G.p.hp=G.b.hp=G.p.max=G.b.max=4;G.bj={pos:0,n:0,base:1,bet:1,p:[],b:[],open:false,deck:newDeck(),...(state?state.bj:{})}}else G=state?{w:'shot',loads:1,...state}:fresh(0);
   if(NET){foeSeat(true);G.newR=0}$('bjb').hidden=GM!=='bj';$('aim').hidden=GM==='bj';rig.visible=false;reset();if(fm)blink();devPlace();if(GM==='bj'){for(const k in GUN)GUN[k].g.visible=false;shot='bj';fx.hb=0}ui();if(GM==='bj')return NET?runNetBJ():runBJ();if(state)say(YOURS());run()}
@@ -2417,6 +2529,14 @@ $('menu').onclick=()=>{if(mode==='end'){if(NET)netLeave();return title()}if(NET&
 for(const[id,a]of[['hit','hit'],['stand','stand'],['dbl','dbl']])$(id).onclick=()=>ask&&GM==='bj'&&!$(id).disabled&&ask({bj:a});
 $('rul').onclick=()=>{mode='pre';panelUp('Правила',RULES(),'понятно',false,true);$('rul').hidden=true};
 $('again').onclick=()=>{mode='play';$('over').hidden=true;if(ask){arm(false,true);ask({restart:1})}};
+// «выйти» спрашивает один раз. Экран гаснет, начатый ход доигрывается мгновенно и без звука, и ты в меню
+let quitT=0;const quitAsk=on=>{clearTimeout(quitT);$('quit').textContent=on?'точно выйти?':'выйти';$('quit').classList.toggle('sure',on);if(on)quitT=setTimeout(quitAsk,3500,false)};
+$('quit').onclick=()=>{if(mode!=='play'||leaveQ)return;audio();if(!$('quit').classList.contains('sure'))return quitAsk(true);quitAsk(false);leaveGame()};
+function leaveGame(){const cv=$('cover');cv.classList.add('on');if(NET&&!ask){hush();netLeave();setTimeout(()=>location.reload(),300);return}
+  leaveQ=performance.now();hush();shut('p');shut('b');const id=setInterval(()=>{
+    if(mode==='end')title();if(mode==='start'){clearInterval(id);leaveQ=0;leftT=performance.now()+3500;setTimeout(()=>cv.classList.remove('on'),250);return}
+    if(performance.now()-leaveQ>6000){location.reload();return}
+    for(const o of[...slp])o.end();for(const t of[...tw])t.end();if(ask&&mode==='play'){if(armed)arm(false,true);ask({quit:1})}},16)}
 $('help').onclick=()=>{if(mode!=='play')return;mode='help';panelUp('Правила',RULES(),'вернуться',!!ask,true);if(NET){$('again').hidden=true;$('menu').hidden=false}};
 $('self').onclick=()=>ask&&ask({t:'p'});$('foeb').onclick=()=>ask&&ask({t:'b'});
 $('hand').onclick=e=>{const b=e.target.closest('button');if(b&&ask)playCard(+b.dataset.i)};
